@@ -132,6 +132,9 @@ dialog h1{font-size:30px}
 .rank>b{font-size:120px;line-height:.85;letter-spacing:-.08em;margin-right:-10px;color:var(--bg);-webkit-text-stroke:2px #ffffff99}
 .rank .card{width:180px;flex:0 0 180px}
 @media(max-width:720px){.hero{padding-top:136px}dialog .hero{padding-top:64px}.load{padding:140px 16px}.rank .card{width:140px;flex-basis:140px}.rank>b{font-size:90px}}
+.flag{position:absolute;left:10px;top:56px;display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:20px;background:#6d4df2e6;border:1px solid #ffffff40;font-size:12px;font-weight:700;pointer-events:none}
+.flag.soon{background:#b76b00e6}
+.flag svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 </style>
 <nav></nav>
 <main><input id="q" type="search" placeholder="Rechercher un anime…" aria-label="Rechercher un anime"><div id="app"><div class="load" role="status" aria-label="Chargement"><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div></div></div></main>
@@ -168,7 +171,7 @@ async function translate(ids){
     localStorage.setItem('fr3',JSON.stringify(FR));render();
   }catch(e){toast(e.message)}
 }
-const F='id title{romaji english} format coverImage{extraLarge} bannerImage description(asHtml:false) episodes seasonYear genres averageScore externalLinks{site url type icon color}';
+const F='id title{romaji english} format coverImage{extraLarge} bannerImage description(asHtml:false) episodes seasonYear genres averageScore status nextAiringEpisode{episode} externalLinks{site url type icon color}';
 const GENRES={Action:'Action',Adventure:'Aventure',Comedy:'Comédie',Drama:'Drame',Fantasy:'Fantastique',Romance:'Romance','Sci-Fi':'Science-fiction',Thriller:'Thriller','Slice of Life':'Tranche de vie'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const plain=s=>new DOMParser().parseFromString(s||'','text/html').body.textContent;
@@ -218,11 +221,22 @@ async function like(id,btn){
   catch(err){toast(err.message)}
 }
 const heart=id=>{const on=list.some(e=>e.media.id===id);return `<button class="heart ${on?'on':''} ${on&&popId===id?'pop':''}" data-like="${id}" aria-pressed="${on}" aria-label="Ma liste">${on?'♥':'♡'}</button>`};
-function card(m,wide){
+const eye='<svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z"/></svg>';
+const clock='<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2"/></svg>';
+function flag(m){
+  if(m.status==='NOT_YET_RELEASED')return `<span class="flag soon" title="Pas encore sorti">${clock}Bientôt</span>`;
+  const e=list.find(x=>x.media.id===m.id);
+  if(!e||e.status==='COMPLETED')return '';
+  const out=m.nextAiringEpisode?m.nextAiringEpisode.episode-1:(m.status==='FINISHED'?m.episodes||0:0);
+  const left=out-e.progress;
+  return left>0?`<span class="flag" title="${left} épisode(s) sorti(s) à voir">${eye}${left}</span>`:'';
+}
+function card(m,wide,flags){
   const e=list.find(x=>x.media.id===m.id), t=esc(name(m));
   const pct=e&&m.episodes?e.progress/m.episodes*100:0;
   return `<div class="card ${wide?'wide':''}"><img loading="lazy" alt="" src="${esc(wide&&m.bannerImage||m.coverImage.extraLarge)}"><button class="open" data-open="${m.id}" aria-label="${t}"></button>
   <div class="cap"><b>${t}</b><small>${e?'Épisode '+e.progress+' / '+(m.episodes||'?'):(m.episodes?m.episodes+' épisodes':'Nombre d’épisodes inconnu')}</small>${e?`<div class="bar"><i style="width:${pct}%"></i></div>`:''}</div>
+  ${flags?flag(m):''}
   ${heart(m.id)}
   ${e&&e.status==='CURRENT'?`<button class="plus" data-plus="${m.id}" aria-label="Ajouter un épisode vu">+1</button>`:''}</div>`;
 }
@@ -325,7 +339,7 @@ async function render(){
       const res=await media(args.join(),vars,types.length?`(${types})`:'');
       html=`<div class="top"><h1>${q?'Résultats':'Explorer'}</h1>${chips(GENRES,genre,'genre')}<div class="grid">${res.map(m=>card(m)).join('')||'<p class="meta">Aucun anime trouvé. Essaie un autre titre.</p>'}</div></div>`;
     }else if(page==='Ma liste'){
-      const items=list.filter(e=>!filter||e.status===filter).sort(bySeries).map(e=>card(e.media));
+      const items=list.filter(e=>!filter||e.status===filter).sort(bySeries).map(e=>card(e.media,false,true));
       html=`<div class="top"><h1>Ma liste</h1>${chips({CURRENT:'En cours',PLANNING:'À voir',COMPLETED:'Terminés'},filter,'filter')}<div class="grid">${items.join('')||'<p class="meta">Rien ici pour le moment. Ajoute un anime depuis Explorer.</p>'}</div></div>`;
     }else if(page==='Profil'){
       const s=me?.statistics.anime;
