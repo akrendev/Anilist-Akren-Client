@@ -147,6 +147,9 @@ const SEASON=/\s*:?\s*(season \d+|\d+(st|nd|rd|th) season|part \d+|cour \d+|the 
 const base=m=>m.title.english||m.title.romaji;
 const name=m=>{const f=FR[m.id]?.t, suf=base(m).match(SEASON);return f?f+(suf?' · '+suf[1].replace(/season (\d+)/i,'saison $1').replace(/(\d+)(st|nd|rd|th) season/i,'saison $1'):''):base(m)};
 const about=m=>FR[m.id]?.d||plain(m.description)||'Pas de résumé disponible.';
+const root=m=>(FR[m.id]?.t||base(m).replace(SEASON,'').replace(/\s+(II|III|IV|V|\d)$/,'')).trim();
+const num=m=>{const t=base(m), x=t.match(/season (\d+)|(\d+)(?:st|nd|rd|th) season|\s(II|III|IV|V|\d)$|part (\d+)/i);if(!x)return 1;const v=x[1]||x[2]||x[3]||x[4];return {II:2,III:3,IV:4,V:5}[v]||+v};
+const bySeries=(a,b)=>root(a.media).localeCompare(root(b.media),'fr',{sensitivity:'base',numeric:true})||(a.media.seasonYear||9999)-(b.media.seasonYear||9999)||num(a.media)-num(b.media);
 async function toFrench(m){
   const type=m.format==='MOVIE'?'movie':'tv';
   for(const q of [m.title.english,m.title.romaji].filter(Boolean)){
@@ -322,7 +325,7 @@ async function render(){
       const res=await media(args.join(),vars,types.length?`(${types})`:'');
       html=`<div class="top"><h1>${q?'Résultats':'Explorer'}</h1>${chips(GENRES,genre,'genre')}<div class="grid">${res.map(m=>card(m)).join('')||'<p class="meta">Aucun anime trouvé. Essaie un autre titre.</p>'}</div></div>`;
     }else if(page==='Ma liste'){
-      const items=list.filter(e=>!filter||e.status===filter).map(e=>card(e.media));
+      const items=list.filter(e=>!filter||e.status===filter).sort(bySeries).map(e=>card(e.media));
       html=`<div class="top"><h1>Ma liste</h1>${chips({CURRENT:'En cours',PLANNING:'À voir',COMPLETED:'Terminés'},filter,'filter')}<div class="grid">${items.join('')||'<p class="meta">Rien ici pour le moment. Ajoute un anime depuis Explorer.</p>'}</div></div>`;
     }else if(page==='Profil'){
       const s=me?.statistics.anime;
