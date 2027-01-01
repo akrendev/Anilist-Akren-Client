@@ -356,57 +356,90 @@
     color: var(--txt)
   }
 
-  dialog {
-    width: min(720px, 94vw);
-    max-height: 90vh;
-    padding: 0;
-    border: 1px solid var(--line);
-    border-radius: 22px;
-    background: var(--side);
-    color: var(--txt);
-    margin: auto
+  .heart {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: #000a;
+    backdrop-filter: blur(8px);
+    font-size: 20px;
+    line-height: 1;
+    transition: color .25s
   }
 
-  dialog[open] {
-    animation: pop .35s var(--ease)
+  .heart.on {
+    color: #ff3b5c
   }
 
-  @keyframes pop {
-    from {
-      opacity: 0;
-      transform: scale(.92) translateY(20px)
+  .heart.pop {
+    animation: beat .5s var(--ease)
+  }
+
+  @keyframes beat {
+    30% {
+      transform: scale(1.45)
+    }
+
+    55% {
+      transform: scale(.9)
     }
   }
 
-  dialog::backdrop {
-    background: #000b;
-    backdrop-filter: blur(8px)
-  }
-
-  dialog .hero {
-    height: 340px;
-    min-height: 0;
-    padding: 0 24px 24px
-  }
-
-  dialog h1 {
-    font-size: 34px
-  }
-
-  dialog p.all {
-    padding: 0 24px 24px;
-    color: var(--mute)
-  }
-
-  .x {
+  .card .heart {
     position: absolute;
-    right: 14px;
-    top: 14px;
-    z-index: 2;
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    background: #000a
+    left: 10px;
+    top: 10px
+  }
+
+  .btns .heart {
+    width: 46px;
+    height: 46px;
+    background: #ffffff1c
+  }
+
+  .page {
+    padding: 0 32px
+  }
+
+  .page .hero {
+    margin: 0 -32px
+  }
+
+  .back {
+    position: absolute;
+    right: 24px;
+    top: 24px;
+    z-index: 2
+  }
+
+  .edit {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin: 12px 0 28px
+  }
+
+  .edit input {
+    width: 90px;
+    text-align: center;
+    padding: 11px;
+    border-radius: 12px;
+    background: var(--card)
+  }
+
+  .text {
+    max-width: 70ch;
+    color: var(--mute);
+    margin-top: 8px
+  }
+
+  .credit {
+    font-size: 12px;
+    color: var(--mute);
+    margin-top: 28px
   }
 
   #toast {
@@ -476,6 +509,19 @@
       padding-top: 88px
     }
 
+    .page {
+      padding: 0 16px
+    }
+
+    .page .hero {
+      margin: 0 -16px
+    }
+
+    .back {
+      top: 80px;
+      right: 16px
+    }
+
     .hero {
       padding: 0 16px 24px
     }
@@ -506,7 +552,31 @@
   const $ = s => document.querySelector(s), app = $('#app'), dlg = $('dialog');
   let token = localStorage.getItem('token'), me = null, list = [], page = 'Accueil', genre = '', filter = '', trend = [], season = [], slide = 0, run = 0;
   const known = new Map();
-  const F = 'id title{romaji} coverImage{extraLarge} bannerImage description(asHtml:false) episodes seasonYear genres averageScore externalLinks{site url}';
+  let tmdb = localStorage.getItem('tmdb'), popId = 0;
+  const FR = JSON.parse(localStorage.getItem('fr2') || '{}');
+  const SEASON = /\s*:?\s*(season \d+|\d+(st|nd|rd|th) season|part \d+|cour \d+|the final season.*)$/i;
+  const base = m => m.title.english || m.title.romaji;
+  const name = m => {const f = FR[m.id]?.t, suf = base(m).match(SEASON); return f ? f + (suf ? ' · ' + suf[1].replace(/season (\d+)/i, 'saison $1').replace(/(\d+)(st|nd|rd|th) season/i, 'saison $1') : '') : base(m)};
+  const about = m => FR[m.id]?.d || plain(m.description) || 'Pas de résumé disponible.';
+  async function toFrench(m) {
+    const type = m.format === 'MOVIE' ? 'movie' : 'tv';
+    for (const q of [m.title.english, m.title.romaji].filter(Boolean)) {
+      const r = await fetch(`https://api.themoviedb.org/3/search/${type}?language=fr-FR&api_key=${encodeURIComponent(tmdb)}&query=${encodeURIComponent(q.replace(SEASON, ''))}`);
+      if (!r.ok) throw new Error(r.status === 401 ? 'Clé TMDB refusée.' : 'TMDB ne répond pas.');
+      const hit = (await r.json()).results.find(x => x.genre_ids.includes(16));
+      if (hit) {FR[m.id] = {t: hit.name || hit.title, d: hit.overview}; return }
+    }
+    FR[m.id] = {};
+  }
+  async function translate(ids) {
+    const todo = ids.filter(i => !FR[i] && known.has(i));
+    if (!tmdb || !todo.length) return;
+    try {
+      for (let i = 0; i < todo.length; i += 8)await Promise.all(todo.slice(i, i + 8).map(x => toFrench(known.get(x))));
+      localStorage.setItem('fr2', JSON.stringify(FR)); render();
+    } catch (e) {toast(e.message)}
+  }
+  const F = 'id title{romaji english} format coverImage{extraLarge} bannerImage description(asHtml:false) episodes seasonYear genres averageScore externalLinks{site url}';
   const GENRES = {Action: 'Action', Adventure: 'Aventure', Comedy: 'Comédie', Drama: 'Drame', Fantasy: 'Fantastique', Romance: 'Romance', 'Sci-Fi': 'Science-fiction', Thriller: 'Thriller', 'Slice of Life': 'Tranche de vie'};
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const plain = s => new DOMParser().parseFromString(s || '', 'text/html').body.textContent;
@@ -532,7 +602,7 @@
   async function loadList() {
     if (!token) return;
     me = (await api('{Viewer{id name statistics{anime{count episodesWatched minutesWatched}}}}')).Viewer;
-    const d = await api(`query($u:Int){MediaListCollection(userId:$u,type:ANIME){lists{entries{status progress updatedAt media{${F}}}}}}`, {u: me.id});
+    const d = await api(`query($u:Int){MediaListCollection(userId:$u,type:ANIME){lists{entries{id status progress updatedAt media{${F}}}}}}`, {u: me.id});
     const all = new Map();
     d.MediaListCollection.lists.forEach(l => l.entries.forEach(e => {all.set(e.media.id, e); known.set(e.media.id, e.media)}));
     list = [...all.values()].sort((a, b) => b.updatedAt - a.updatedAt);
@@ -541,16 +611,27 @@
     if (!token) {go('Profil'); return toast('Connecte ton compte AniList d’abord.')}
     try {
       await api('mutation($m:Int,$p:Int,$s:MediaListStatus){SaveMediaListEntry(mediaId:$m,progress:$p,status:$s){id}}', {m: id, p: progress, s: status});
-      toast(status === 'PLANNING' ? 'Ajouté à ta liste' : 'Épisode ' + progress + ' enregistré');
+      toast(status === 'PLANNING' && !progress ? 'Ajouté à ta liste' : 'Épisode ' + progress + ' enregistré');
       await loadList(); render();
     } catch (e) {toast(e.message)}
   }
-
+  async function like(id, btn) {
+    const e = list.find(x => x.media.id === id);
+    if (!e) {
+      if (token) {popId = id; btn.classList.add('on', 'pop')}
+      return save(id, 0, 'PLANNING');
+    }
+    if (!confirm('Retirer cet anime de ta liste ? Ta progression sera effacée.')) return;
+    try {await api('mutation($i:Int){DeleteMediaListEntry(id:$i){deleted}}', {i: e.id}); popId = 0; await loadList(); render(); toast('Retiré de ta liste')}
+    catch (err) {toast(err.message)}
+  }
+  const heart = id => {const on = list.some(e => e.media.id === id); return `<button class="heart ${on ? 'on' : ''} ${on && popId === id ? 'pop' : ''}" data-like="${id}" aria-pressed="${on}" aria-label="Ma liste">${on ? '♥' : '♡'}</button>`};
   function card(m, wide) {
-    const e = list.find(x => x.media.id === m.id), t = esc(m.title.romaji);
+    const e = list.find(x => x.media.id === m.id), t = esc(name(m));
     const pct = e && m.episodes ? e.progress / m.episodes * 100 : 0;
     return `<div class="card ${wide ? 'wide' : ''}"><img loading="lazy" alt="" src="${esc(wide && m.bannerImage || m.coverImage.extraLarge)}"><button class="open" data-open="${m.id}" aria-label="${t}"></button>
   <div class="cap"><b>${t}</b><small>${e ? 'Épisode ' + e.progress + ' / ' + (m.episodes || '?') : (m.episodes ? m.episodes + ' épisodes' : 'Nombre d’épisodes inconnu')}</small>${e ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}</div>
+  ${heart(m.id)}
   ${e && e.status === 'CURRENT' ? `<button class="plus" data-plus="${m.id}" aria-label="Ajouter un épisode vu">+1</button>` : ''}</div>`;
   }
   const row = (title, items, wide) => items.length ? `<section><h2>${title}</h2><div class="row">${items.map(m => card(m, wide)).join('')}</div></section>` : '';
@@ -558,22 +639,34 @@
 
   function heroHTML(m, dots) {
     const link = (m.externalLinks || []).find(l => /Crunchyroll|Netflix|Animation Digital|^ADN/i.test(l.site));
-    const inList = list.some(e => e.media.id === m.id);
     return `<div class="hero"><div class="bg" style="background-image:url('${esc(m.bannerImage || m.coverImage.extraLarge)}')"></div><div class="info">
-  <div class="meta">${m.seasonYear || ''}${m.averageScore ? ' · ★ ' + (m.averageScore / 10).toFixed(1) : ''}</div><h1>${esc(m.title.romaji)}</h1>
-  ${dots ? `<p class="desc">${esc(plain(m.description))}</p>` : ''}<div class="btns">
+  <div class="meta">${m.seasonYear || ''}${m.averageScore ? ' · ★ ' + (m.averageScore / 10).toFixed(1) : ''}</div><h1>${esc(name(m))}</h1>
+  ${dots ? `<p class="desc">${esc(about(m))}</p>` : ''}<div class="btns">
   ${link ? `<a class="btn main" href="${esc(link.url)}" target="_blank" rel="noopener">▶ Regarder</a>` : ''}
-  ${inList ? '' : `<button class="btn" data-add="${m.id}">＋ Ma liste</button>`}
-  ${dots ? `<button class="btn" data-open="${m.id}">Détails</button>` : ''}</div>
+  ${heart(m.id)}
+  ${dots ? `<button class="btn" data-open="${m.id}">Voir la série</button>` : ''}</div>
   ${dots ? `<div class="dots">${trend.slice(0, 4).map((_, i) => `<button class="${i === slide ? 'on' : ''}" data-slide="${i}" aria-label="Image ${i + 1}"></button>`).join('')}</div>` : ''}</div></div>`;
   }
 
+  function seriesHTML(m) {
+    const e = list.find(x => x.media.id === m.id), n = e?.progress || 0, max = m.episodes || '';
+    return `<div class="page">${heroHTML(m)}<button class="btn back" data-back>← Retour</button>
+  <h2>Épisodes vus</h2><div class="edit"><button class="btn" data-step="-1" aria-label="Un épisode de moins">−</button>
+  <input id="ep" type="number" min="0" max="${max}" value="${n}" aria-label="Nombre d’épisodes vus"><span>/ ${max || '?'}</span>
+  <button class="btn" data-step="1" aria-label="Un épisode de plus">+</button>${max ? '<button class="btn" data-all>Tout vu</button>' : ''}
+  <button class="btn main" data-save="${m.id}">Enregistrer</button></div>
+  <h2>Résumé</h2><p class="text">${esc(about(m))}</p><p class="text">${esc((m.genres || []).map(g => GENRES[g] || g).join(', '))}</p></div>`;
+  }
   async function render() {
     const id = ++run, q = $('#q').value.trim();
     $('nav').innerHTML = '<div class="logo">A</div>' + ['Accueil', 'Explorer', 'Ma liste', 'Profil'].map(p => `<button class="${p === page ? 'on' : ''}" data-page="${p}">${p}</button>`).join('');
     let html = '';
     try {
-      if (q || page === 'Explorer') {
+      const open = +location.hash.slice(7);
+      if (open) {
+        if (!known.has(open)) await media('id:$i', {i: open}, '($i:Int)');
+        html = seriesHTML(known.get(open));
+      } else if (q || page === 'Explorer') {
         const vars = {}, types = [], args = ['sort:' + (q ? 'SEARCH_MATCH' : 'TRENDING_DESC')];
         if (q) {vars.q = q; types.push('$q:String'); args.push('search:$q')}
         if (genre) {vars.g = genre; types.push('$g:String'); args.push('genre:$g')}
@@ -584,7 +677,9 @@
         html = `<div class="top"><h1>Ma liste</h1>${chips({CURRENT: 'En cours', PLANNING: 'À voir', COMPLETED: 'Terminés'}, filter, 'filter')}<div class="grid">${items.join('') || '<p class="meta">Rien ici pour le moment. Ajoute un anime depuis Explorer.</p>'}</div></div>`;
       } else if (page === 'Profil') {
         const s = me?.statistics.anime;
-        html = `<div class="top">${me ? `<h1>${esc(me.name)}</h1><div class="stats"><div><b>${s.count}</b>animes dans ta liste</div><div><b>${s.episodesWatched}</b>épisodes vus</div><div><b>${Math.round(s.minutesWatched / 60)} h</b>de visionnage</div></div><div class="btns"><button class="btn" data-logout>Déconnexion</button></div>`
+        html = `<div class="top">${me ? `<h1>${esc(me.name)}</h1><div class="stats"><div><b>${s.count}</b>animes dans ta liste</div><div><b>${s.episodesWatched}</b>épisodes vus</div><div><b>${Math.round(s.minutesWatched / 60)} h</b>de visionnage</div></div><div class="btns"><button class="btn" data-logout>Déconnexion</button></div>
+      <h2 style="margin-top:32px">Titres et résumés en français</h2><p class="meta">${tmdb ? 'Clé TMDB enregistrée.' : 'Colle ta clé d’API TMDB (gratuite).'}</p><input class="token" id="key" type="password" aria-label="Clé d’API TMDB"><button class="btn main" data-key>Enregistrer la clé</button>
+      <p class="credit">Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB.</p>`
           : `<h1>Connexion</h1><p>Colle ton jeton AniList. Il reste dans ce navigateur.</p><input class="token" id="tk" type="password" aria-label="Jeton AniList"><button class="btn main" data-login>Se connecter</button>`}</div>`;
       } else {
         if (!trend.length) {
@@ -598,12 +693,13 @@
       }
     } catch (e) {html = `<div class="top"><p>Chargement impossible : ${esc(e.message)}</p></div>`}
     if (id !== run) return;
-    const key = page + genre + filter + q;
+    const key = page + genre + filter + q + location.hash;
     if (app.dataset.key !== key) {app.className = ''; app.offsetHeight; app.className = 'view'} else app.className = '';
     app.dataset.key = key;
     app.innerHTML = html;
+    translate([...new Set([...app.querySelectorAll('[data-like]')].map(b => +b.dataset.like))]);
   }
-  function go(p) {page = p; $('#q').value = ''; scrollTo(0, 0); render()}
+  function go(p) {history.replaceState(null, '', location.pathname); page = p; $('#q').value = ''; scrollTo(0, 0); render()}
 
   document.addEventListener('click', async ev => {
     const b = ev.target.closest('button'); if (!b) return;
@@ -612,9 +708,18 @@
     else if ('genre' in d) {genre = d.genre; render()}
     else if ('filter' in d) {filter = d.filter; render()}
     else if (d.slide) {slide = +d.slide; render()}
-    else if (d.open) {const m = known.get(+d.open); dlg.innerHTML = `<button class="x" data-close aria-label="Fermer">✕</button>${heroHTML(m)}<p class="all">${esc((m.genres || []).map(g => GENRES[g] || g).join(', '))}<br><br>${esc(plain(m.description))}</p>`; dlg.showModal()}
-    else if ('close' in d) dlg.close();
-    else if (d.add) {dlg.close(); save(+d.add, 0, 'PLANNING')}
+    else if (d.open) {location.hash = 'anime-' + d.open; scrollTo(0, 0)}
+    else if ('back' in d) history.back();
+    else if (d.like) like(+d.like, b);
+    else if (d.step || 'all' in d) {const i = $('#ep'), max = +i.max || Infinity; i.value = 'all' in d ? max : Math.min(max, Math.max(0, +i.value + +d.step))}
+    else if (d.save) {
+      const i = $('#ep'), max = +i.max || Infinity, n = Math.min(max, Math.max(0, Math.round(+i.value) || 0));
+      await save(+d.save, n, n === 0 ? 'PLANNING' : n === max ? 'COMPLETED' : 'CURRENT');
+    }
+    else if ('key' in d) {
+      const k = $('#key').value.trim(); if (!k) return;
+      tmdb = k; localStorage.setItem('tmdb', k); toast('Clé enregistrée'); render();
+    }
     else if (d.plus) {
       const e = list.find(x => x.media.id === +d.plus), n = e.progress + 1;
       b.disabled = true; await save(e.media.id, n, n === e.media.episodes ? 'COMPLETED' : 'CURRENT'); b.disabled = false;
@@ -626,8 +731,9 @@
     }
     else if ('logout' in d) {localStorage.removeItem('token'); token = me = null; list = []; render()}
   });
+  addEventListener('hashchange', render);
   let timer;
-  $('#q').oninput = () => {clearTimeout(timer); timer = setTimeout(render, 600)};
+  $('#q').oninput = () => {history.replaceState(null, '', location.pathname); clearTimeout(timer); timer = setTimeout(render, 600)};
   let last = Date.now();
   document.addEventListener('visibilitychange', async () => {
     if (document.hidden || Date.now() - last < 15000) return;
