@@ -977,6 +977,16 @@
   dialog .hero {
     overflow: hidden
   }
+
+  #q {
+    width: min(360px, calc(100% - 400px))
+  }
+
+  @media(max-width:720px) {
+    #q {
+      width: calc(100% - 32px)
+    }
+  }
 </style>
 <nav></nav>
 <main><input id="q" type="search" placeholder="Rechercher un anime…" aria-label="Rechercher un anime">
@@ -1028,7 +1038,7 @@
       localStorage.setItem('fr3', JSON.stringify(FR)); render();
     } catch (e) {toast(e.message)}
   }
-  const F = 'id title{romaji english} format coverImage{extraLarge} bannerImage description(asHtml:false) episodes seasonYear genres averageScore status nextAiringEpisode{episode} externalLinks{site url type icon color}';
+  const F = 'id title{romaji english} format coverImage{extraLarge} bannerImage description(asHtml:false) episodes seasonYear genres averageScore status nextAiringEpisode{episode airingAt} externalLinks{site url type icon color}';
   const GENRES = {Action: 'Action', Adventure: 'Aventure', Comedy: 'Comédie', Drama: 'Drame', Fantasy: 'Fantastique', Romance: 'Romance', 'Sci-Fi': 'Science-fiction', Thriller: 'Thriller', 'Slice of Life': 'Tranche de vie'};
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const plain = s => new DOMParser().parseFromString(s || '', 'text/html').body.textContent;
@@ -1101,7 +1111,7 @@
   const row = (title, items, wide) => items.length ? `<section><h2>${title}</h2>${slider(items.map(m => card(m, wide)).join(''))}</section>` : '';
   const chips = (obj, cur, key) => `<div class="chips">${Object.entries({'': 'Tous', ...obj}).map(([k, v]) => `<button class="${k === cur ? 'on' : ''}" data-${key}="${k}">${v}</button>`).join('')}</div>`;
 
-  const ICONS = {Accueil: 'M3 11l9-8 9 8M5 10v10h14V10', Explorer: 'M11 4a7 7 0 100 14 7 7 0 000-14zM21 21l-5-5', 'Ma liste': 'M12 20S4 15 4 9a4 4 0 018-1 4 4 0 018 1c0 6-8 11-8 11z', Profil: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-8 15-8 16 0'};
+  const ICONS = {Accueil: 'M3 11l9-8 9 8M5 10v10h14V10', Explorer: 'M11 4a7 7 0 100 14 7 7 0 000-14zM21 21l-5-5', 'Ma liste': 'M12 20S4 15 4 9a4 4 0 018-1 4 4 0 018 1c0 6-8 11-8 11z', Calendrier: 'M4 6h16v15H4zM4 11h16M8 3v5M16 3v5', Profil: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-8 15-8 16 0'};
   const providers = {};
   const logo = (label, url, img, color, full) => `<a class="site" href="${esc(url)}" target="_blank" rel="noopener"><span style="background:${esc(color || '#333')}">${img ? `<img class="${full ? 'full' : ''}" alt="" src="${esc(img)}">` : esc(label[0])}</span>${esc(label)}</a>`;
   function sites(m) {
@@ -1141,11 +1151,24 @@
     }
     return {FINISHED: 'Diffusion terminée.', NOT_YET_RELEASED: 'Pas encore diffusé, date à confirmer.', HIATUS: 'En pause.', CANCELLED: 'Annulé.'}[x.status] || 'Prochain épisode non annoncé.';
   }
-  let forYou = {key: '', next: [], recs: []};
+  let forYou = {key: '', next: [], recs: []}, forBusy = false, homeBusy = false, homeDone = false;
+  function loadHome() {
+    if (homeBusy || homeDone) return;
+    homeBusy = true;
+    const d = new Date(), q = ['WINTER', 'SPRING', 'SUMMER', 'FALL'][Math.floor(d.getMonth() / 3)];
+    const day = t => {const x = new Date(t); return x.getFullYear() * 10000 + (x.getMonth() + 1) * 100 + x.getDate()};
+    const part = (p, set) => p.then(r => {set(r); render()});
+    Promise.all([
+      part(media('sort:TRENDING_DESC'), r => trend = r),
+      part(media('startDate_greater:$a,startDate_lesser:$b,sort:POPULARITY_DESC', {a: day(Date.now() - 120 * 864e5), b: day(Date.now() + 864e5)}, '($a:FuzzyDateInt,$b:FuzzyDateInt)'), r => top10 = r.slice(0, 10)),
+      part(media(`season:${q},seasonYear:${d.getFullYear()},sort:POPULARITY_DESC`), r => season = r)
+    ]).then(() => homeDone = true).catch(e => toast(e.message)).finally(() => homeBusy = false);
+  }
   async function loadForYou() {
     const ids = list.filter(e => ['CURRENT', 'COMPLETED', 'REPEATING'].includes(e.status)).slice(0, 20).map(e => e.media.id);
     const key = ids.join() + '/' + list.length;
-    if (!ids.length || forYou.key === key) return;
+    if (!ids.length || forBusy || forYou.key === key) return false;
+    forBusy = true;
     try {
       const d = await api('query($ids:[Int]){Page(perPage:20){media(id_in:$ids){relations{edges{relationType node{id type}}} recommendations(sort:RATING_DESC,perPage:6){nodes{mediaRecommendation{id}}}}}}', {ids});
       const mine = new Set(list.map(e => e.media.id)), next = new Set(), score = {};
@@ -1156,7 +1179,9 @@
       const get = a => a.length ? media('id_in:$ids', {ids: a.slice(0, 24)}, '($ids:[Int])') : [];
       const recs = Object.keys(score).map(Number).filter(i => !next.has(i)).sort((a, b) => score[b] - score[a]);
       forYou = {key, next: await get([...next]), recs: await get(recs)};
-    } catch (e) {toast('Suggestions indisponibles : ' + e.message)}
+      return true;
+    } catch (e) {toast('Suggestions indisponibles : ' + e.message); return false}
+    finally {forBusy = false}
   }
   function heroHTML(m, dots) {
     return `<div class="hero"><div class="bg" style="background-image:url('${esc(m.bannerImage || m.coverImage.extraLarge)}')"></div><div class="info">
@@ -1178,6 +1203,14 @@
   <h2>Suites</h2>${extra[m.id]?.sequels.length ? `<div class="row">${extra[m.id].sequels.map(x => card(x)).join('')}</div>` : `<p class="text" style="margin-bottom:28px">${extra[m.id] ? 'Aucune suite annoncée sur AniList.' : 'Information indisponible.'}</p>`}
   <h2>Résumé</h2><p class="text">${esc(about(m))}</p><p class="text">${esc((m.genres || []).map(g => GENRES[g] || g).join(', '))}</p></div>`;
   }
+  function calendarHTML() {
+    const soon = list.filter(e => ['CURRENT', 'PLANNING', 'REPEATING'].includes(e.status) && e.media.nextAiringEpisode?.airingAt * 1000 > Date.now())
+      .sort((a, b) => a.media.nextAiringEpisode.airingAt - b.media.nextAiringEpisode.airingAt);
+    const days = {};
+    soon.forEach(e => {const d = new Date(e.media.nextAiringEpisode.airingAt * 1000).toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'}); (days[d] ??= []).push(e.media)});
+    const body = Object.entries(days).map(([d, ms]) => `<h2 style="margin-top:28px;text-transform:capitalize">${d}</h2><div class="grid">${ms.map(m => `<div>${card(m)}<p class="meta">Épisode ${m.nextAiringEpisode.episode} · ${new Date(m.nextAiringEpisode.airingAt * 1000).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'})}</p></div>`).join('')}</div>`).join('');
+    return `<div class="top"><h1>Calendrier</h1><p class="meta">Prochaine diffusion japonaise, à ton heure.</p>${body || `<p class="meta">${token ? 'Aucun épisode annoncé pour les animes en cours ou à voir.' : 'Connecte-toi dans Profil pour voir ton calendrier.'}</p>`}</div>`;
+  }
   async function render() {
     const id = ++run, q = $('#q').value.trim();
     $('nav').innerHTML = '<div class="logo">A</div>' + Object.entries(ICONS).map(([p, d]) => `<button class="${p === page ? 'on' : ''}" data-page="${p}" aria-label="${p}" title="${p}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg></button>`).join('');
@@ -1195,6 +1228,8 @@
         if (genre) {vars.g = genre; types.push('$g:String'); args.push('genre:$g')}
         const res = await media(args.join(), vars, types.length ? `(${types})` : '');
         html = `<div class="top"><h1>${q ? 'Résultats' : 'Explorer'}</h1>${chips(GENRES, genre, 'genre')}<div class="grid">${res.map(m => card(m)).join('') || '<p class="meta">Aucun anime trouvé. Essaie un autre titre.</p>'}</div></div>`;
+      } else if (page === 'Calendrier') {
+        html = calendarHTML();
       } else if (page === 'Ma liste') {
         const items = list.filter(e => !filter || e.status === filter).sort(bySeries).map(e => card(e.media, false, true));
         html = `<div class="top"><h1>Ma liste</h1>${chips({CURRENT: 'En cours', PLANNING: 'À voir', COMPLETED: 'Terminés'}, filter, 'filter')}<div class="grid">${items.join('') || '<p class="meta">Rien ici pour le moment. Ajoute un anime depuis Explorer.</p>'}</div></div>`;
@@ -1205,18 +1240,12 @@
       <p class="credit">Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB. Disponibilité des plateformes : JustWatch.</p>`
           : `<h1>Connexion</h1><p>Colle ton jeton AniList. Il reste dans ce navigateur.</p><input class="token" id="tk" type="password" aria-label="Jeton AniList"><button class="btn main" data-login>Se connecter</button>`}</div>`;
       } else {
-        if (!trend.length) {
-          const d = new Date(), s = ['WINTER', 'SPRING', 'SUMMER', 'FALL'][Math.floor(d.getMonth() / 3)];
-          season = await media(`season:${s},seasonYear:${d.getFullYear()},sort:POPULARITY_DESC`);
-          const day = t => {const x = new Date(t); return x.getFullYear() * 10000 + (x.getMonth() + 1) * 100 + x.getDate()};
-          top10 = (await media('startDate_greater:$a,startDate_lesser:$b,sort:POPULARITY_DESC', {a: day(Date.now() - 120 * 864e5), b: day(Date.now() + 864e5)}, '($a:FuzzyDateInt,$b:FuzzyDateInt)')).slice(0, 10);
-          trend = await media('sort:TRENDING_DESC');
-        }
-        await loadForYou();
-        html = (trend[slide] ? heroHTML(trend[slide], true) : '')
+        loadHome();
+        loadForYou().then(changed => changed && render());
+        html = (trend[slide] ? heroHTML(trend[slide], true) : '<div class="load"><div class="sk"></div><div class="sk"></div><div class="sk"></div></div>')
           + row('Continuer le visionnage', list.filter(e => e.status === 'CURRENT').map(e => e.media), true)
           + row('La suite de tes animes', forYou.next) + row('Pour toi', forYou.recs)
-          + `<section><h2>Top 10 des dernières sorties</h2>${slider(top10.map((m, i) => `<div class="rank"><b>${i + 1}</b>${card(m)}</div>`).join(''))}</section>` + row('Nouveautés de la saison', season);
+          + (top10.length ? `<section><h2>Top 10 des dernières sorties</h2>${slider(top10.map((m, i) => `<div class="rank"><b>${i + 1}</b>${card(m)}</div>`).join(''))}</section>` : '') + row('Nouveautés de la saison', season);
       }
     } catch (e) {html = `<div class="top"><p>Chargement impossible : ${esc(e.message)}</p></div>`}
     if (id !== run) return;
@@ -1225,7 +1254,11 @@
     app.dataset.same = app.dataset.key === key ? '1' : '';
     app.dataset.key = key;
     const pos = app.dataset.same ? [...app.querySelectorAll('.row')].map(r => r.scrollLeft) : [];
+    const typed = app.dataset.same ? [...app.querySelectorAll('input')].filter(i => i.value !== i.defaultValue).map(i => [i.id, i.value]) : [];
+    const focus = document.activeElement?.closest('#app input')?.id;
     app.innerHTML = html;
+    typed.forEach(([k, v]) => {const i = document.getElementById(k); if (i) i.value = v});
+    if (focus) document.getElementById(focus)?.focus();
     app.querySelectorAll('.row').forEach((r, i) => r.scrollLeft = pos[i] || 0);
     app.querySelectorAll('.card img').forEach(i => {if (i.complete) i.classList.add('ok')});
     app.querySelectorAll('[data-sites]').forEach(el => loadSites(known.get(+el.dataset.sites)));
