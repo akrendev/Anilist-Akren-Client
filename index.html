@@ -1022,6 +1022,123 @@
   dialog .hero::after {
     display: none
   }
+
+  .page .head {
+    position: relative;
+    display: flex;
+    gap: 28px;
+    align-items: flex-end;
+    margin: 0 -32px;
+    padding: 150px 32px 24px
+  }
+
+  .head .bg {
+    -webkit-mask-image: linear-gradient(#000 30%, #0000);
+    mask-image: linear-gradient(#000 30%, #0000);
+    opacity: .6
+  }
+
+  .poster {
+    position: relative;
+    width: 200px;
+    aspect-ratio: 2/3;
+    object-fit: cover;
+    border-radius: 24px;
+    box-shadow: 0 24px 50px #000a
+  }
+
+  .head .info {
+    max-width: 680px
+  }
+
+  .pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px
+  }
+
+  .pills span {
+    padding: 4px 12px;
+    border-radius: 20px;
+    background: #ffffff1f;
+    border: 1px solid #ffffff2b;
+    font-size: 13px
+  }
+
+  .back {
+    top: 80px
+  }
+
+  .tabs {
+    display: inline-flex;
+    gap: 4px;
+    padding: 5px;
+    margin: 8px 0 20px;
+    border-radius: 30px;
+    background: #ffffff12;
+    border: 1px solid #ffffff2b
+  }
+
+  .tabs button {
+    padding: 8px 20px;
+    border-radius: 30px;
+    transition: .3s var(--ease)
+  }
+
+  .tabs .on {
+    background: #fff;
+    color: #000
+  }
+
+  .eps {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+    gap: 10px;
+    margin-top: 16px
+  }
+
+  .ep {
+    padding: 14px 4px;
+    border-radius: 16px;
+    background: #ffffff14;
+    border: 1px solid #ffffff22;
+    font-weight: 600;
+    transition: transform .2s var(--ease), background .25s
+  }
+
+  .ep:hover:enabled {
+    transform: scale(1.06)
+  }
+
+  .ep.seen {
+    background: #6d4df2cc
+  }
+
+  .ep:disabled {
+    opacity: .3;
+    cursor: default
+  }
+
+  @media(max-width:720px) {
+    .page .head {
+      margin: 0 -16px;
+      padding: 190px 16px 20px;
+      gap: 14px
+    }
+
+    .poster {
+      width: 110px;
+      border-radius: 16px
+    }
+
+    .head h1 {
+      font-size: 26px
+    }
+
+    .back {
+      top: 132px
+    }
+  }
 </style>
 <nav></nav>
 <main><input id="q" type="search" placeholder="Rechercher un anime…" aria-label="Rechercher un anime">
@@ -1173,9 +1290,11 @@
   const extra = {};
   async function loadExtra(id) {
     if (extra[id]) return extra[id];
-    const x = (await api('query($i:Int){Media(id:$i){status nextAiringEpisode{episode airingAt} relations{edges{relationType node{id type}}}}}', {i: id})).Media;
+    const x = (await api('query($i:Int){Media(id:$i){status duration studios(isMain:true){nodes{name}} recommendations(sort:RATING_DESC,perPage:12){nodes{mediaRecommendation{id}}} nextAiringEpisode{episode airingAt} relations{edges{relationType node{id type}}}}}', {i: id})).Media;
     const ids = x.relations.edges.filter(e => e.relationType === 'SEQUEL' && e.node.type === 'ANIME').map(e => e.node.id);
     x.sequels = ids.length ? await media('id_in:$ids', {ids}, '($ids:[Int])') : [];
+    const rec = x.recommendations.nodes.map(n => n.mediaRecommendation?.id).filter(Boolean);
+    x.similar = rec.length ? await media('id_in:$ids', {ids: rec}, '($ids:[Int])') : [];
     return extra[id] = x;
   }
   function airing(x) {
@@ -1227,16 +1346,36 @@
   ${dots ? `<div class="dots">${trend.slice(0, 4).map((_, i) => `<button class="${i === slide ? 'on' : ''}" data-slide="${i}" aria-label="Image ${i + 1}"></button>`).join('')}</div>` : ''}${dots ? '' : `<div class="sites" data-sites="${m.id}">${sites(m)}</div>`}</div></div>`;
   }
 
+  let tab = 'Épisodes', tabFor = 0, epPage = 0, tabPop = false;
   function seriesHTML(m) {
-    const e = list.find(x => x.media.id === m.id), n = e?.progress || 0, max = m.episodes || '';
-    return `<div class="page">${heroHTML(m)}<button class="btn back" data-back>← Retour</button>
-  <h2>Épisodes vus</h2><div class="edit"><button class="btn" data-step="-1" aria-label="Un épisode de moins">−</button>
-  <input id="ep" type="number" min="0" max="${max}" value="${n}" aria-label="Nombre d’épisodes vus"><span>/ ${max || '?'}</span>
-  <button class="btn" data-step="1" aria-label="Un épisode de plus">+</button>${max ? '<button class="btn" data-all>Tout vu</button>' : ''}
-  <button class="btn main" data-save="${m.id}">Enregistrer</button></div>
-  <h2>Prochain épisode</h2><p class="text" style="margin-bottom:28px">${extra[m.id] ? esc(airing(extra[m.id])) : 'Information indisponible.'}</p>
-  <h2>Suites</h2>${extra[m.id]?.sequels.length ? `<div class="row">${extra[m.id].sequels.map(x => card(x)).join('')}</div>` : `<p class="text" style="margin-bottom:28px">${extra[m.id] ? 'Aucune suite annoncée sur AniList.' : 'Information indisponible.'}</p>`}
-  <h2>Résumé</h2><p class="text">${esc(about(m))}</p><p class="text">${esc((m.genres || []).map(g => GENRES[g] || g).join(', '))}</p></div>`;
+    const e = list.find(x => x.media.id === m.id), n = e?.progress || 0, x = extra[m.id];
+    if (tabFor !== m.id) {tabFor = m.id; tab = 'Épisodes'; epPage = Math.max(0, Math.floor((n - 1) / 100))}
+    const aired = x?.nextAiringEpisode ? x.nextAiringEpisode.episode - 1 : (m.status === 'NOT_YET_RELEASED' ? 0 : m.episodes || n + 1);
+    const total = m.episodes || Math.max(aired, n);
+    const pills = [m.seasonYear, m.episodes && m.episodes + ' épisodes', x?.duration && x.duration + ' min', m.averageScore && '★ ' + (m.averageScore / 10).toFixed(1)].filter(Boolean);
+    let body = '';
+    if (tab === 'Épisodes') {
+      const from = epPage * 100, count = Math.max(0, Math.min(100, total - from));
+      const pages = total > 100 ? `<div class="chips">${Array.from({length: Math.ceil(total / 100)}, (_, k) => `<button class="${k === epPage ? 'on' : ''}" data-eppage="${k}">${k * 100 + 1}–${Math.min(total, (k + 1) * 100)}</button>`).join('')}</div>` : '';
+      const eps = Array.from({length: count}, (_, k) => {const v = from + k + 1; return `<button class="ep ${v <= n ? 'seen' : ''}" data-ep="${v}" ${v > Math.max(aired, n) ? 'disabled' : ''} aria-pressed="${v <= n}">${v <= n ? '✓ ' : ''}${v}</button>`}).join('');
+      body = `<p class="meta">${n} / ${m.episodes || '?'} vus. Touche un numéro pour marquer tous les épisodes jusque-là ; retouche le dernier vu pour l’annuler.</p>${pages}<div class="eps">${eps || '<p class="meta">Aucun épisode diffusé pour le moment.</p>'}</div>
+    <div class="btns">${m.episodes && aired >= m.episodes ? `<button class="btn" data-set="${m.episodes}">Tout vu</button>` : ''}${n ? '<button class="btn" data-set="0">Remettre à zéro</button>' : ''}</div>`;
+    } else if (tab === 'Infos') {
+      body = `<p class="text">${esc(about(m))}</p><p class="text"><b>Genres :</b> ${esc((m.genres || []).map(g => GENRES[g] || g).join(', '))}</p>
+    ${x?.studios.nodes.length ? `<p class="text"><b>Studio :</b> ${esc(x.studios.nodes.map(v => v.name).join(', '))}</p>` : ''}
+    <p class="text"><b>Diffusion :</b> ${x ? esc(airing(x)) : 'Information indisponible.'}</p>`;
+    } else {
+      const block = (t, a) => a?.length ? `<h2 style="margin-top:12px">${t}</h2>${slider(a.map(v => card(v)).join(''))}` : '';
+      body = block('Suites', x?.sequels) + block('Dans le même genre', x?.similar) || '<p class="meta">Aucune suggestion disponible.</p>';
+    }
+    const pop = tabPop ? 'view' : ''; tabPop = false;
+    return `<div class="page"><button class="btn back" data-back>← Retour</button>
+  <div class="head"><div class="bg" style="background-image:url('${esc(m.bannerImage || m.coverImage.extraLarge)}')"></div>
+  <img class="poster" alt="" src="${esc(m.coverImage.extraLarge)}"><div class="info"><h1>${esc(name(m))}</h1>
+  <div class="pills">${pills.map(p => `<span>${esc(p)}</span>`).join('')}</div><div class="btns">${heart(m.id)}</div>
+  <div class="sites" data-sites="${m.id}">${sites(m)}</div></div></div>
+  <div class="tabs" role="tablist">${['Épisodes', 'Infos', 'Similaires'].map(t => `<button role="tab" aria-selected="${t === tab}" class="${t === tab ? 'on' : ''}" data-tab="${t}">${t}</button>`).join('')}</div>
+  <div class="${pop}">${body}</div></div>`;
   }
   function calendarHTML() {
     const soon = list.filter(e => ['CURRENT', 'PLANNING', 'REPEATING'].includes(e.status) && e.media.nextAiringEpisode?.airingAt * 1000 > Date.now())
@@ -1317,10 +1456,12 @@
     else if (d.series) {dlg.close(); location.hash = 'anime-' + d.series; scrollTo(0, 0)}
     else if ('back' in d) history.back();
     else if (d.like) like(+d.like, b);
-    else if (d.step || 'all' in d) {const i = $('#ep'), max = +i.max || Infinity; i.value = 'all' in d ? max : Math.min(max, Math.max(0, +i.value + +d.step))}
-    else if (d.save) {
-      const i = $('#ep'), max = +i.max || Infinity, n = Math.min(max, Math.max(0, Math.round(+i.value) || 0));
-      await save(+d.save, n, n === 0 ? 'PLANNING' : n === max ? 'COMPLETED' : 'CURRENT');
+    else if (d.tab) {tab = d.tab; tabPop = true; render()}
+    else if (d.eppage) {epPage = +d.eppage; render()}
+    else if (d.ep || d.set) {
+      const id = +location.hash.slice(7), cur = list.find(x => x.media.id === id)?.progress || 0;
+      const n = d.set ? +d.set : (+d.ep === cur ? cur - 1 : +d.ep), max = known.get(id).episodes;
+      b.disabled = true; await save(id, n, n === 0 ? 'PLANNING' : n === max ? 'COMPLETED' : 'CURRENT'); b.disabled = false;
     }
     else if ('key' in d) {
       const k = $('#key').value.trim(); if (!k) return;
