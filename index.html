@@ -124,12 +124,14 @@ dialog h1{font-size:30px}
 .load{padding:104px 32px;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:18px}
 .sk{aspect-ratio:2/3;border-radius:22px}
 .slider{position:relative}
-.arrow{position:absolute;top:50%;translate:0 -50%;z-index:4;width:44px;height:44px;border-radius:50%;font-size:26px;line-height:1;background:#1a1a26cc;backdrop-filter:blur(16px);border:1px solid #ffffff33}
-.arrow.l{left:-14px}.arrow.r{right:-14px}
+.row{cursor:grab;scroll-snap-type:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;user-select:none;-webkit-user-select:none}
+.row.drag{cursor:grabbing}
+.row.drag *{cursor:grabbing;pointer-events:none}
+.row img{-webkit-user-drag:none}
 .rank{display:flex;align-items:flex-end;flex:0 0 auto;scroll-snap-align:start}
 .rank>b{font-size:120px;line-height:.85;letter-spacing:-.08em;margin-right:-10px;color:var(--bg);-webkit-text-stroke:2px #ffffff99}
 .rank .card{width:180px;flex:0 0 180px}
-@media(max-width:720px){.hero{padding-top:136px}dialog .hero{padding-top:64px}.load{padding:140px 16px}.arrow{display:none}.rank .card{width:140px;flex-basis:140px}.rank>b{font-size:90px}}
+@media(max-width:720px){.hero{padding-top:136px}dialog .hero{padding-top:64px}.load{padding:140px 16px}.rank .card{width:140px;flex-basis:140px}.rank>b{font-size:90px}}
 </style>
 <nav></nav>
 <main><input id="q" type="search" placeholder="Rechercher un anime…" aria-label="Rechercher un anime"><div id="app"><div class="load" role="status" aria-label="Chargement"><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div></div></div></main>
@@ -221,7 +223,7 @@ function card(m,wide){
   ${heart(m.id)}
   ${e&&e.status==='CURRENT'?`<button class="plus" data-plus="${m.id}" aria-label="Ajouter un épisode vu">+1</button>`:''}</div>`;
 }
-const slider=h=>`<div class="slider"><button class="arrow l" data-scroll="-1" aria-label="Précédent">‹</button><div class="row">${h}</div><button class="arrow r" data-scroll="1" aria-label="Suivant">›</button></div>`;
+const slider=h=>`<div class="row">${h}</div>`;
 const row=(title,items,wide)=>items.length?`<section><h2>${title}</h2>${slider(items.map(m=>card(m,wide)).join(''))}</section>`:'';
 const chips=(obj,cur,key)=>`<div class="chips">${Object.entries({'':'Tous',...obj}).map(([k,v])=>`<button class="${k===cur?'on':''}" data-${key}="${k}">${v}</button>`).join('')}</div>`;
 
@@ -360,8 +362,7 @@ function go(p){history.replaceState(null,'',location.pathname);page=p;$('#q').va
 document.addEventListener('click',async ev=>{
   const b=ev.target.closest('button');if(!b)return;
   const d=b.dataset;
-  if(d.scroll){const r=b.parentElement.querySelector('.row');r.scrollBy({left:d.scroll*r.clientWidth*.8,behavior:'smooth'})}
-  else if(d.page)go(d.page);
+  if(d.page)go(d.page);
   else if('genre' in d){genre=d.genre;render()}
   else if('filter' in d){filter=d.filter;render()}
   else if(d.slide){slide=+d.slide;render()}
@@ -395,6 +396,32 @@ document.addEventListener('click',async ev=>{
   else if('logout' in d){localStorage.removeItem('token');token=me=null;list=[];render()}
 });
 document.addEventListener('load',e=>e.target.matches?.('.card img')&&e.target.classList.add('ok'),true);
+let drag=null, dragged=false, glide=0;
+document.addEventListener('pointerdown',e=>{
+  cancelAnimationFrame(glide);dragged=false;
+  const r=e.target.closest('.row');
+  if(r&&e.pointerType==='mouse'&&e.button===0)drag={r,x:e.clientX,left:r.scrollLeft,last:e.clientX,t:e.timeStamp,v:0};
+});
+addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const dx=e.clientX-drag.x;
+  if(!dragged&&Math.abs(dx)<6)return;
+  dragged=true;drag.r.classList.add('drag');
+  drag.r.scrollLeft=drag.left-dx;
+  drag.v=(e.clientX-drag.last)/Math.max(1,e.timeStamp-drag.t);
+  drag.last=e.clientX;drag.t=e.timeStamp;
+});
+function release(e){
+  if(!drag)return;
+  const {r,t}=drag;let v=e.timeStamp-t>80?0:drag.v*16;
+  drag=null;r.classList.remove('drag');
+  const step=()=>{if(Math.abs(v)<.5)return;r.scrollLeft-=v;v*=.94;glide=requestAnimationFrame(step)};
+  step();
+}
+addEventListener('pointerup',release);
+addEventListener('pointercancel',release);
+document.addEventListener('click',e=>{if(dragged){dragged=false;e.preventDefault();e.stopPropagation()}},true);
+document.addEventListener('dragstart',e=>e.target.closest?.('.row')&&e.preventDefault());
 addEventListener('hashchange',()=>{dlg.close();render()});
 setInterval(()=>{
   const h=app.querySelector('.hero');
