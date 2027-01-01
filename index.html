@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mes animes</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0d0d13;
+    --side: #111118;
+    --card: #1a1a23;
+    --line: #ffffff14;
+    --txt: #f5f5f7;
+    --mute: #9a9aa8;
+    --acc: #b9a8ff;
+    --ease: cubic-bezier(.2, .8, .2, 1)
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--txt);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, Inter, "Segoe UI", sans-serif
+  }
+
+  button,
+  input {
+    font: inherit;
+    color: inherit;
+    border: 0;
+    background: none
+  }
+
+  button {
+    cursor: pointer
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--acc);
+    outline-offset: 2px
+  }
+
+  nav {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: 200px;
+    background: var(--side);
+    border-right: 1px solid var(--line);
+    padding: 24px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    z-index: 5
+  }
+
+  .logo {
+    font-size: 34px;
+    font-weight: 800;
+    color: var(--acc);
+    padding: 0 16px 24px
+  }
+
+  nav button {
+    text-align: left;
+    padding: 12px 16px;
+    border-radius: 12px;
+    color: var(--mute);
+    transition: .25s
+  }
+
+  nav button:hover,
+  nav .on {
+    background: var(--line);
+    color: var(--txt)
+  }
+
+  main {
+    margin-left: 200px;
+    padding-bottom: 64px;
+    overflow: hidden
+  }
+
+  #q {
+    position: absolute;
+    top: 20px;
+    left: 232px;
+    width: min(520px, calc(100% - 264px));
+    padding: 12px 18px;
+    border-radius: 14px;
+    background: #1c1c26cc;
+    backdrop-filter: blur(16px);
+    z-index: 3
+  }
+
+  .view {
+    animation: in .45s var(--ease)
+  }
+
+  @keyframes in {
+    from {
+      opacity: 0;
+      transform: translateY(12px)
+    }
+  }
+
+  .hero {
+    position: relative;
+    height: min(68vh, 600px);
+    min-height: 420px;
+    display: flex;
+    align-items: flex-end;
+    padding: 0 32px 48px
+  }
+
+  .bg {
+    position: absolute;
+    inset: 0;
+    background: center 25%/cover;
+    animation: zoom 1.4s var(--ease)
+  }
+
+  @keyframes zoom {
+    from {
+      opacity: 0;
+      transform: scale(1.07)
+    }
+  }
+
+  .hero::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, var(--bg), #0d0d1399 40%, transparent 75%), linear-gradient(0deg, var(--bg), transparent 55%)
+  }
+
+  .info {
+    position: relative;
+    z-index: 1;
+    max-width: 480px
+  }
+
+  h1 {
+    font-size: clamp(34px, 5vw, 64px);
+    line-height: 1.05;
+    letter-spacing: -.03em;
+    margin: 8px 0 14px
+  }
+
+  .meta {
+    color: var(--mute)
+  }
+
+  .desc {
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden
+  }
+
+  .btns {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 22px
+  }
+
+  .btn {
+    padding: 11px 24px;
+    border-radius: 12px;
+    background: #ffffff1c;
+    backdrop-filter: blur(12px);
+    font-weight: 600;
+    transition: transform .2s var(--ease);
+    text-decoration: none;
+    color: var(--txt)
+  }
+
+  .btn:active {
+    transform: scale(.95)
+  }
+
+  .btn.main {
+    background: var(--txt);
+    color: #000
+  }
+
+  .dots {
+    display: flex;
+    gap: 8px;
+    margin-top: 22px
+  }
+
+  .dots button {
+    width: 8px;
+    height: 8px;
+    border-radius: 8px;
+    background: #ffffff44;
+    transition: .3s
+  }
+
+  .dots .on {
+    width: 24px;
+    background: #fff
+  }
+
+  section {
+    padding: 24px 32px 0
+  }
+
+  h2 {
+    font-size: 20px;
+    margin-bottom: 6px
+  }
+
+  .row {
+    display: flex;
+    gap: 18px;
+    overflow-x: auto;
+    padding: 10px 4px 16px;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 18px;
+    padding-top: 12px
+  }
+
+  .card {
+    position: relative;
+    flex: 0 0 180px;
+    scroll-snap-align: start;
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--card);
+    aspect-ratio: 2/3;
+    transition: transform .35s var(--ease), box-shadow .35s
+  }
+
+  .card.wide {
+    flex-basis: 310px;
+    aspect-ratio: 16/10
+  }
+
+  .card:hover,
+  .card:focus-within {
+    transform: scale(1.05) translateY(-4px);
+    box-shadow: 0 18px 40px #000a;
+    z-index: 2
+  }
+
+  .card img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover
+  }
+
+  .open {
+    position: absolute;
+    inset: 0;
+    width: 100%
+  }
+
+  .cap {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 40px 12px 12px;
+    background: linear-gradient(transparent, #08080cee 65%);
+    pointer-events: none
+  }
+
+  .cap b {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis
+  }
+
+  .cap small {
+    color: var(--mute)
+  }
+
+  .bar {
+    height: 3px;
+    border-radius: 3px;
+    background: #ffffff33;
+    margin-top: 8px
+  }
+
+  .bar i {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    background: #fff
+  }
+
+  .plus {
+    position: absolute;
+    right: 10px;
+    top: 10px;
+    padding: 5px 12px;
+    border-radius: 20px;
+    background: #000a;
+    backdrop-filter: blur(8px);
+    font-weight: 700
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 0
+  }
+
+  .chips button {
+    padding: 8px 18px;
+    border-radius: 30px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    transition: .25s
+  }
+
+  .chips .on {
+    background: var(--txt);
+    color: #000
+  }
+
+  .top {
+    padding: 104px 32px 0
+  }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px;
+    margin-top: 24px
+  }
+
+  .stats div {
+    background: var(--card);
+    border-radius: 16px;
+    padding: 20px;
+    color: var(--mute)
+  }
+
+  .stats b {
+    display: block;
+    font-size: 30px;
+    color: var(--txt)
+  }
+
+  dialog {
+    width: min(720px, 94vw);
+    max-height: 90vh;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    background: var(--side);
+    color: var(--txt);
+    margin: auto
+  }
+
+  dialog[open] {
+    animation: pop .35s var(--ease)
+  }
+
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(.92) translateY(20px)
+    }
+  }
+
+  dialog::backdrop {
+    background: #000b;
+    backdrop-filter: blur(8px)
+  }
+
+  dialog .hero {
+    height: 340px;
+    min-height: 0;
+    padding: 0 24px 24px
+  }
+
+  dialog h1 {
+    font-size: 34px
+  }
+
+  dialog p.all {
+    padding: 0 24px 24px;
+    color: var(--mute)
+  }
+
+  .x {
+    position: absolute;
+    right: 14px;
+    top: 14px;
+    z-index: 2;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: #000a
+  }
+
+  #toast {
+    position: fixed;
+    left: 50%;
+    bottom: 90px;
+    translate: -50% 0;
+    background: #fff;
+    color: #000;
+    padding: 10px 20px;
+    border-radius: 30px;
+    opacity: 0;
+    transition: .3s;
+    pointer-events: none;
+    z-index: 9
+  }
+
+  #toast.on {
+    opacity: 1
+  }
+
+  .token {
+    width: 100%;
+    max-width: 420px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: var(--card);
+    margin: 12px 0;
+    display: block
+  }
+
+  @media(max-width:720px) {
+    nav {
+      inset: auto 0 0 0;
+      width: auto;
+      flex-direction: row;
+      justify-content: space-around;
+      padding: 8px 4px calc(8px + env(safe-area-inset-bottom))
+    }
+
+    .logo {
+      display: none
+    }
+
+    nav button {
+      padding: 8px 10px;
+      font-size: 13px
+    }
+
+    main {
+      margin: 0;
+      padding-bottom: 100px
+    }
+
+    #q {
+      left: 16px;
+      width: calc(100% - 32px)
+    }
+
+    section,
+    .top {
+      padding-left: 16px;
+      padding-right: 16px
+    }
+
+    .top {
+      padding-top: 88px
+    }
+
+    .hero {
+      padding: 0 16px 24px
+    }
+
+    .card {
+      flex-basis: 140px
+    }
+
+    .card.wide {
+      flex-basis: 260px
+    }
+  }
+
+  @media(prefers-reduced-motion:reduce) {
+    * {
+      animation: none !important;
+      transition: none !important
+    }
+  }
+</style>
+<nav></nav>
+<main><input id="q" type="search" placeholder="Rechercher un anime…" aria-label="Rechercher un anime">
+  <div id="app"></div>
+</main>
+<dialog></dialog>
+<div id="toast" role="status"></div>
+<script>
+  const $ = s => document.querySelector(s), app = $('#app'), dlg = $('dialog');
+  let token = localStorage.getItem('token'), me = null, list = [], page = 'Accueil', genre = '', filter = '', trend = [], season = [], slide = 0, run = 0;
+  const known = new Map();
+  const F = 'id title{romaji} coverImage{extraLarge} bannerImage description(asHtml:false) episodes seasonYear genres averageScore externalLinks{site url}';
+  const GENRES = {Action: 'Action', Adventure: 'Aventure', Comedy: 'Comédie', Drama: 'Drame', Fantasy: 'Fantastique', Romance: 'Romance', 'Sci-Fi': 'Science-fiction', Thriller: 'Thriller', 'Slice of Life': 'Tranche de vie'};
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const plain = s => new DOMParser().parseFromString(s || '', 'text/html').body.textContent;
+  function toast(t) {const e = $('#toast'); e.textContent = t; e.className = 'on'; clearTimeout(e.t); e.t = setTimeout(() => e.className = '', 3000)}
+
+  async function api(query, variables) {
+    const h = {'Content-Type': 'application/json'};
+    if (token) h.Authorization = 'Bearer ' + token;
+    const r = await fetch('https://graphql.anilist.co', {method: 'POST', headers: h, body: JSON.stringify({query, variables})});
+    if (r.status === 429) throw new Error('Trop de requêtes, réessaie dans une minute.');
+    const j = await r.json();
+    if (j.errors) {
+      if (/token/i.test(j.errors[0].message)) {localStorage.removeItem('token'); token = null}
+      throw new Error(j.errors[0].message);
+    }
+    return j.data;
+  }
+  async function media(args, vars, types = '') {
+    const d = await api(`query${types}{Page(perPage:24){media(type:ANIME,isAdult:false,${args}){${F}}}}`, vars);
+    d.Page.media.forEach(m => known.set(m.id, m));
+    return d.Page.media;
+  }
+  async function loadList() {
+    if (!token) return;
+    me = (await api('{Viewer{id name statistics{anime{count episodesWatched minutesWatched}}}}')).Viewer;
+    const d = await api(`query($u:Int){MediaListCollection(userId:$u,type:ANIME){lists{entries{status progress updatedAt media{${F}}}}}}`, {u: me.id});
+    const all = new Map();
+    d.MediaListCollection.lists.forEach(l => l.entries.forEach(e => {all.set(e.media.id, e); known.set(e.media.id, e.media)}));
+    list = [...all.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+  async function save(id, progress, status) {
+    if (!token) {go('Profil'); return toast('Connecte ton compte AniList d’abord.')}
+    try {
+      await api('mutation($m:Int,$p:Int,$s:MediaListStatus){SaveMediaListEntry(mediaId:$m,progress:$p,status:$s){id}}', {m: id, p: progress, s: status});
+      toast(status === 'PLANNING' ? 'Ajouté à ta liste' : 'Épisode ' + progress + ' enregistré');
+      await loadList(); render();
+    } catch (e) {toast(e.message)}
+  }
+
+  function card(m, wide) {
+    const e = list.find(x => x.media.id === m.id), t = esc(m.title.romaji);
+    const pct = e && m.episodes ? e.progress / m.episodes * 100 : 0;
+    return `<div class="card ${wide ? 'wide' : ''}"><img loading="lazy" alt="" src="${esc(wide && m.bannerImage || m.coverImage.extraLarge)}"><button class="open" data-open="${m.id}" aria-label="${t}"></button>
+  <div class="cap"><b>${t}</b><small>${e ? 'Épisode ' + e.progress + ' / ' + (m.episodes || '?') : (m.episodes ? m.episodes + ' épisodes' : 'Nombre d’épisodes inconnu')}</small>${e ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}</div>
+  ${e && e.status === 'CURRENT' ? `<button class="plus" data-plus="${m.id}" aria-label="Ajouter un épisode vu">+1</button>` : ''}</div>`;
+  }
+  const row = (title, items, wide) => items.length ? `<section><h2>${title}</h2><div class="row">${items.map(m => card(m, wide)).join('')}</div></section>` : '';
+  const chips = (obj, cur, key) => `<div class="chips">${Object.entries({'': 'Tous', ...obj}).map(([k, v]) => `<button class="${k === cur ? 'on' : ''}" data-${key}="${k}">${v}</button>`).join('')}</div>`;
+
+  function heroHTML(m, dots) {
+    const link = (m.externalLinks || []).find(l => /Crunchyroll|Netflix|Animation Digital|^ADN/i.test(l.site));
+    const inList = list.some(e => e.media.id === m.id);
+    return `<div class="hero"><div class="bg" style="background-image:url('${esc(m.bannerImage || m.coverImage.extraLarge)}')"></div><div class="info">
+  <div class="meta">${m.seasonYear || ''}${m.averageScore ? ' · ★ ' + (m.averageScore / 10).toFixed(1) : ''}</div><h1>${esc(m.title.romaji)}</h1>
+  ${dots ? `<p class="desc">${esc(plain(m.description))}</p>` : ''}<div class="btns">
+  ${link ? `<a class="btn main" href="${esc(link.url)}" target="_blank" rel="noopener">▶ Regarder</a>` : ''}
+  ${inList ? '' : `<button class="btn" data-add="${m.id}">＋ Ma liste</button>`}
+  ${dots ? `<button class="btn" data-open="${m.id}">Détails</button>` : ''}</div>
+  ${dots ? `<div class="dots">${trend.slice(0, 4).map((_, i) => `<button class="${i === slide ? 'on' : ''}" data-slide="${i}" aria-label="Image ${i + 1}"></button>`).join('')}</div>` : ''}</div></div>`;
+  }
+
+  async function render() {
+    const id = ++run, q = $('#q').value.trim();
+    $('nav').innerHTML = '<div class="logo">A</div>' + ['Accueil', 'Explorer', 'Ma liste', 'Profil'].map(p => `<button class="${p === page ? 'on' : ''}" data-page="${p}">${p}</button>`).join('');
+    let html = '';
+    try {
+      if (q || page === 'Explorer') {
+        const vars = {}, types = [], args = ['sort:' + (q ? 'SEARCH_MATCH' : 'TRENDING_DESC')];
+        if (q) {vars.q = q; types.push('$q:String'); args.push('search:$q')}
+        if (genre) {vars.g = genre; types.push('$g:String'); args.push('genre:$g')}
+        const res = await media(args.join(), vars, types.length ? `(${types})` : '');
+        html = `<div class="top"><h1>${q ? 'Résultats' : 'Explorer'}</h1>${chips(GENRES, genre, 'genre')}<div class="grid">${res.map(m => card(m)).join('') || '<p class="meta">Aucun anime trouvé. Essaie un autre titre.</p>'}</div></div>`;
+      } else if (page === 'Ma liste') {
+        const items = list.filter(e => !filter || e.status === filter).map(e => card(e.media));
+        html = `<div class="top"><h1>Ma liste</h1>${chips({CURRENT: 'En cours', PLANNING: 'À voir', COMPLETED: 'Terminés'}, filter, 'filter')}<div class="grid">${items.join('') || '<p class="meta">Rien ici pour le moment. Ajoute un anime depuis Explorer.</p>'}</div></div>`;
+      } else if (page === 'Profil') {
+        const s = me?.statistics.anime;
+        html = `<div class="top">${me ? `<h1>${esc(me.name)}</h1><div class="stats"><div><b>${s.count}</b>animes dans ta liste</div><div><b>${s.episodesWatched}</b>épisodes vus</div><div><b>${Math.round(s.minutesWatched / 60)} h</b>de visionnage</div></div><div class="btns"><button class="btn" data-logout>Déconnexion</button></div>`
+          : `<h1>Connexion</h1><p>Colle ton jeton AniList. Il reste dans ce navigateur.</p><input class="token" id="tk" type="password" aria-label="Jeton AniList"><button class="btn main" data-login>Se connecter</button>`}</div>`;
+      } else {
+        if (!trend.length) {
+          const d = new Date(), s = ['WINTER', 'SPRING', 'SUMMER', 'FALL'][Math.floor(d.getMonth() / 3)];
+          season = await media(`season:${s},seasonYear:${d.getFullYear()},sort:POPULARITY_DESC`);
+          trend = await media('sort:TRENDING_DESC');
+        }
+        html = (trend[slide] ? heroHTML(trend[slide], true) : '')
+          + row('Continuer le visionnage', list.filter(e => e.status === 'CURRENT').map(e => e.media), true)
+          + row('Tendances', trend) + row('Nouveautés de la saison', season);
+      }
+    } catch (e) {html = `<div class="top"><p>Chargement impossible : ${esc(e.message)}</p></div>`}
+    if (id !== run) return;
+    const key = page + genre + filter + q;
+    if (app.dataset.key !== key) {app.className = ''; app.offsetHeight; app.className = 'view'} else app.className = '';
+    app.dataset.key = key;
+    app.innerHTML = html;
+  }
+  function go(p) {page = p; $('#q').value = ''; scrollTo(0, 0); render()}
+
+  document.addEventListener('click', async ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    const d = b.dataset;
+    if (d.page) go(d.page);
+    else if ('genre' in d) {genre = d.genre; render()}
+    else if ('filter' in d) {filter = d.filter; render()}
+    else if (d.slide) {slide = +d.slide; render()}
+    else if (d.open) {const m = known.get(+d.open); dlg.innerHTML = `<button class="x" data-close aria-label="Fermer">✕</button>${heroHTML(m)}<p class="all">${esc((m.genres || []).map(g => GENRES[g] || g).join(', '))}<br><br>${esc(plain(m.description))}</p>`; dlg.showModal()}
+    else if ('close' in d) dlg.close();
+    else if (d.add) {dlg.close(); save(+d.add, 0, 'PLANNING')}
+    else if (d.plus) {
+      const e = list.find(x => x.media.id === +d.plus), n = e.progress + 1;
+      b.disabled = true; await save(e.media.id, n, n === e.media.episodes ? 'COMPLETED' : 'CURRENT'); b.disabled = false;
+    }
+    else if ('login' in d) {
+      token = $('#tk').value.trim();
+      try {if (!token) throw 0; await loadList(); localStorage.setItem('token', token); go('Accueil')}
+      catch (e) {token = null; me = null; toast('Jeton refusé. Copie-le à nouveau depuis AniList.')}
+    }
+    else if ('logout' in d) {localStorage.removeItem('token'); token = me = null; list = []; render()}
+  });
+  let timer;
+  $('#q').oninput = () => {clearTimeout(timer); timer = setTimeout(render, 600)};
+  let last = Date.now();
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden || Date.now() - last < 15000) return;
+    last = Date.now();
+    try {await loadList(); render()} catch (e) {toast(e.message)}
+  });
+  loadList().catch(e => toast(e.message)).then(render);
+</script>
+
+</html>
