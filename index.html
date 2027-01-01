@@ -987,6 +987,41 @@
       width: calc(100% - 32px)
     }
   }
+
+  .card img {
+    -webkit-mask-image: linear-gradient(#000 55%, #0000 97%);
+    mask-image: linear-gradient(#000 55%, #0000 97%)
+  }
+
+  .card:has(img.ok) {
+    background: #08080c
+  }
+
+  .cap {
+    inset: auto -1px -1px;
+    padding: 40px 13px 13px;
+    background: linear-gradient(transparent, #08080c 85%)
+  }
+
+  .hero {
+    overflow: hidden;
+    background: none;
+    animation: none
+  }
+
+  .bg,
+  .hero::after {
+    -webkit-mask-image: linear-gradient(#000 50%, #0000 98%);
+    mask-image: linear-gradient(#000 50%, #0000 98%)
+  }
+
+  .hero::after {
+    background: linear-gradient(90deg, var(--bg), #0d0d1399 40%, transparent 75%)
+  }
+
+  dialog .hero::after {
+    display: none
+  }
 </style>
 <nav></nav>
 <main><input id="q" type="search" placeholder="Rechercher un anime…" aria-label="Rechercher un anime">
