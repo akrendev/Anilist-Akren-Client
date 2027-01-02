@@ -1273,6 +1273,99 @@
     margin: 0;
     overflow-wrap: anywhere
   }
+
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: flex-end;
+    margin: 4px 0 16px
+  }
+
+  .tools label {
+    font-size: 12px;
+    color: var(--mute)
+  }
+
+  .tools select,
+  .tools input,
+  .line select {
+    display: block;
+    margin-top: 4px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: #1a1a26;
+    color: var(--txt);
+    border: 1px solid #ffffff2b;
+    font: inherit;
+    font-size: 14px
+  }
+
+  .grid.compact {
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 12px
+  }
+
+  .compact .cap small,
+  .compact .badge {
+    display: none
+  }
+
+  .compact .cap b {
+    font-size: 12px
+  }
+
+  .line {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px;
+    margin-top: 10px;
+    border-radius: 20px;
+    background: #ffffff0f;
+    border: 1px solid #ffffff1f
+  }
+
+  .line img {
+    width: 52px;
+    height: 76px;
+    object-fit: cover;
+    border-radius: 12px
+  }
+
+  .what {
+    flex: 1;
+    min-width: 0;
+    text-align: left
+  }
+
+  .what b,
+  .what small {
+    display: block
+  }
+
+  .what small {
+    color: var(--mute)
+  }
+
+  @media(max-width:720px) {
+    .tools label {
+      flex: 1 1 42%
+    }
+
+    .tools select,
+    .tools input {
+      width: 100%
+    }
+
+    .line {
+      flex-wrap: wrap
+    }
+
+    .line select {
+      width: 100%
+    }
+  }
 </style>
 <nav></nav>
 <main><input id="q" type="search" placeholder="Rechercher un anime…" aria-label="Rechercher un anime">
@@ -1350,7 +1443,7 @@
   async function loadList() {
     if (!token) return;
     me = (await api('{Viewer{id name statistics{anime{count episodesWatched minutesWatched}}}}')).Viewer;
-    const d = await api(`query($u:Int){MediaListCollection(userId:$u,type:ANIME){lists{entries{id status progress score(format:POINT_10_DECIMAL) updatedAt media{${F}}}}}}`, {u: me.id});
+    const d = await api(`query($u:Int){MediaListCollection(userId:$u,type:ANIME){lists{entries{id status progress score(format:POINT_10_DECIMAL) createdAt updatedAt media{${F}}}}}}`, {u: me.id});
     const all = new Map();
     d.MediaListCollection.lists.forEach(l => l.entries.forEach(e => {all.set(e.media.id, e); known.set(e.media.id, e.media)}));
     list = [...all.values()].sort((a, b) => b.updatedAt - a.updatedAt);
@@ -1489,7 +1582,7 @@
   document.addEventListener('change', async ev => {
     const field = ev.target.dataset.field; if (!field) return;
     if (!token) {go('Profil'); return toast('Connecte ton compte AniList d’abord.')}
-    const id = +location.hash.slice(7), vars = {m: id};
+    const id = +(ev.target.dataset.id || location.hash.slice(7)), vars = {m: id};
     if (field === 'score') vars.r = Math.round(ev.target.value * 10);
     else {vars.s = ev.target.value; if (vars.s === 'COMPLETED' && known.get(id).episodes) vars.p = known.get(id).episodes}
     try {
@@ -1542,6 +1635,52 @@
     const body = Object.entries(days).map(([d, ms]) => `<h2 style="margin-top:28px;text-transform:capitalize">${d}</h2><div class="grid">${ms.map(m => `<div>${card(m)}<p class="meta">Épisode ${m.nextAiringEpisode.episode} · ${new Date(m.nextAiringEpisode.airingAt * 1000).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'})}</p></div>`).join('')}</div>`).join('');
     return `<div class="top"><h1>Calendrier</h1><p class="meta">Prochaine diffusion japonaise, à ton heure.</p>${body || `<p class="meta">${token ? 'Aucun épisode annoncé pour les animes en cours ou à voir.' : 'Connecte-toi dans Profil pour voir ton calendrier.'}</p>`}</div>`;
   }
+  const pref = JSON.parse(localStorage.getItem('lib') || '{}');
+  const lib = {view: pref.view || 'grid', sort: pref.sort || 'title', q: '', genre: '', year: '', format: '', score: '', prog: ''};
+  const SORTS = {title: 'Titre et saison', mine: 'Ma note', ani: 'Note AniList', added: 'Date d’ajout', updated: 'Dernière modification', eps: 'Nombre d’épisodes', year: 'Année de sortie'};
+  const KEYS = {mine: e => e.score, ani: e => e.media.averageScore, added: e => e.createdAt, updated: e => e.updatedAt, eps: e => e.media.episodes, year: e => e.media.seasonYear};
+  function libResults() {
+    const q = lib.q.trim().toLowerCase();
+    const res = list.filter(e => {
+      const m = e.media, done = m.episodes && e.progress >= m.episodes;
+      return (!filter || e.status === filter)
+        && (!q || [name(m), m.title.romaji, m.title.english].some(t => t?.toLowerCase().includes(q)))
+        && (!lib.genre || m.genres?.includes(lib.genre)) && (!lib.year || m.seasonYear == lib.year) && (!lib.format || m.format === lib.format)
+        && (!lib.score || (lib.score === 'none' ? !e.score : e.score >= +lib.score))
+        && (!lib.prog || lib.prog === (done ? 'done' : e.progress ? 'started' : 'new'));
+    }).sort(lib.sort === 'title' ? bySeries : (a, b) => (KEYS[lib.sort](b) || 0) - (KEYS[lib.sort](a) || 0) || bySeries(a, b));
+    const count = `<p class="meta">${res.length} anime${res.length > 1 ? 's' : ''}</p>`;
+    if (!res.length) return count + `<p class="meta">${list.length ? 'Aucun anime ne correspond à ces filtres.' : 'Ta liste est vide. Ajoute un anime depuis Explorer.'}</p>`;
+    if (lib.view !== 'list') return count + `<div class="grid ${lib.view}">${res.map(e => card(e.media, false, true)).join('')}</div>`;
+    return count + res.map(e => {
+      const m = e.media; return `<div class="line"><img loading="lazy" alt="" src="${esc(m.coverImage.extraLarge)}">
+    <button class="what" data-open="${m.id}"><b>${esc(name(m))}</b><small>${esc([FORMATS[m.format], m.seasonYear, m.averageScore && 'AniList ' + (m.averageScore / 10).toFixed(1), e.score && 'Ma note ' + e.score].filter(Boolean).join(' · '))}</small><small>Épisode ${e.progress} / ${m.episodes || '?'}</small></button>
+    <select data-field="status" data-id="${m.id}" aria-label="Statut">${Object.entries(STATUTS).map(([k, v]) => `<option value="${k}" ${k === e.status ? 'selected' : ''}>${v}</option>`).join('')}</select></div>`
+    }).join('');
+  }
+  function libraryHTML() {
+    const sel = (key, label, opts) => `<label>${label}<select data-lib="${key}">${opts.map(([v, t]) => `<option value="${v}" ${v == lib[key] ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+    const all = [['', 'Tous']], uniq = f => [...new Set(list.flatMap(e => f(e.media) || []))];
+    return `<div class="top"><h1>Ma liste</h1>${chips(STATUTS, filter, 'filter')}
+  <div class="tools"><label>Titre<input id="libq" type="search" value="${esc(lib.q)}" placeholder="Dans ma liste…"></label>
+  ${sel('sort', 'Trier par', Object.entries(SORTS))}
+  ${sel('genre', 'Genre', all.concat(uniq(m => m.genres).sort().map(g => [g, GENRES[g] || g])))}
+  ${sel('year', 'Année', all.concat(uniq(m => m.seasonYear).sort((a, b) => b - a).map(y => [y, y])))}
+  ${sel('format', 'Format', all.concat(uniq(m => m.format).map(f => [f, FORMATS[f] || f])))}
+  ${sel('score', 'Ma note', [['', 'Toutes'], ['9', '9 et plus'], ['8', '8 et plus'], ['7', '7 et plus'], ['5', '5 et plus'], ['none', 'Non notés']])}
+  ${sel('prog', 'Progression', [['', 'Toutes'], ['new', 'Pas commencé'], ['started', 'Commencé'], ['done', 'Tout vu']])}
+  ${sel('view', 'Affichage', [['grid', 'Affiches'], ['compact', 'Compact'], ['list', 'Liste détaillée']])}
+  <button class="btn" data-reset>Réinitialiser</button></div><div id="libres">${libResults()}</div></div>`;
+  }
+  document.addEventListener('input', ev => {
+    if (ev.target.id !== 'libq') return;
+    lib.q = ev.target.value; $('#libres').innerHTML = libResults();
+    app.querySelectorAll('.card img').forEach(i => {if (i.complete) i.classList.add('ok')});
+  });
+  document.addEventListener('change', ev => {
+    const k = ev.target.dataset.lib; if (!k) return;
+    lib[k] = ev.target.value; localStorage.setItem('lib', JSON.stringify({view: lib.view, sort: lib.sort})); render();
+  });
   async function render() {
     const id = ++run, q = $('#q').value.trim();
     $('nav').innerHTML = '<div class="logo">A</div>' + Object.entries(ICONS).map(([p, d]) => `<button class="${p === page ? 'on' : ''}" data-page="${p}" aria-label="${p}" title="${p}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg></button>`).join('');
@@ -1562,8 +1701,7 @@
       } else if (page === 'Calendrier') {
         html = calendarHTML();
       } else if (page === 'Ma liste') {
-        const items = list.filter(e => !filter || e.status === filter).sort(bySeries).map(e => card(e.media, false, true));
-        html = `<div class="top"><h1>Ma liste</h1>${chips({CURRENT: 'En cours', PLANNING: 'À voir', COMPLETED: 'Terminés', PAUSED: 'En pause', DROPPED: 'Abandonnés'}, filter, 'filter')}<div class="grid">${items.join('') || '<p class="meta">Rien ici pour le moment. Ajoute un anime depuis Explorer.</p>'}</div></div>`;
+        html = libraryHTML();
       } else if (page === 'Profil') {
         const s = me?.statistics.anime;
         html = `<div class="top">${me ? `<h1>${esc(me.name)}</h1><div class="stats"><div><b>${s.count}</b>animes dans ta liste</div><div><b>${s.episodesWatched}</b>épisodes vus</div><div><b>${Math.round(s.minutesWatched / 60)} h</b>de visionnage</div></div><div class="btns"><button class="btn" data-logout>Déconnexion</button></div>
@@ -1611,6 +1749,7 @@
       dlg.showModal(); loadSites(m);
     }
     else if ('close' in d) dlg.close();
+    else if ('reset' in d) {Object.assign(lib, {q: '', genre: '', year: '', format: '', score: '', prog: ''}); filter = ''; const i = $('#libq'); i.value = i.defaultValue = ''; render()}
     else if (d.series) {dlg.close(); location.hash = 'anime-' + d.series; scrollTo(0, 0)}
     else if ('back' in d) history.back();
     else if (d.like) like(+d.like, b);
