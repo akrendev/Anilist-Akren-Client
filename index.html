@@ -1143,6 +1143,136 @@
   .part {
     margin: 32px 0 8px
   }
+
+  .about {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr);
+    gap: 32px;
+    padding: 24px;
+    border-radius: 24px;
+    background: #ffffff0d;
+    border: 1px solid #ffffff1f
+  }
+
+  .about p {
+    font-size: 16px;
+    line-height: 1.7
+  }
+
+  .about dt {
+    color: var(--mute);
+    font-size: 12px;
+    text-transform: uppercase
+  }
+
+  .about dd {
+    margin-bottom: 14px
+  }
+
+  @media(max-width:720px) {
+    .about {
+      grid-template-columns: 1fr;
+      gap: 18px;
+      padding: 18px
+    }
+  }
+
+  dl.about {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 16px
+  }
+
+  .mine {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-bottom: 14px
+  }
+
+  .mine select {
+    display: block;
+    margin-top: 4px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: #1a1a26;
+    color: var(--txt);
+    border: 1px solid #ffffff2b;
+    font: inherit
+  }
+
+  .who {
+    flex: 0 0 120px;
+    margin: 0
+  }
+
+  .who img {
+    width: 120px;
+    height: 160px;
+    object-fit: cover;
+    border-radius: 18px
+  }
+
+  .who small {
+    display: block;
+    color: var(--mute)
+  }
+
+  .badge {
+    display: inline-block;
+    margin-bottom: 6px;
+    padding: 2px 9px;
+    border-radius: 12px;
+    background: #6d4df2d9;
+    font-size: 11px;
+    font-weight: 700
+  }
+
+  .badge.COMPLETED {
+    background: #1f8f5fd9
+  }
+
+  .badge.PLANNING {
+    background: #3b6fd9d9
+  }
+
+  .badge.PAUSED {
+    background: #b76b00d9
+  }
+
+  .badge.DROPPED {
+    background: #a33350d9
+  }
+
+  .cap .more {
+    display: block;
+    max-height: 0;
+    opacity: 0;
+    overflow: hidden;
+    transition: .35s var(--ease)
+  }
+
+  .card:hover .more,
+  .card:focus-within .more {
+    max-height: 3em;
+    opacity: 1
+  }
+
+  @media(max-width:720px) {
+    dl.about {
+      grid-template-columns: 1fr 1fr
+    }
+
+    .mine label,
+    .mine select {
+      width: 100%
+    }
+  }
+
+  dl.about dd {
+    margin: 0;
+    overflow-wrap: anywhere
+  }
 </style>
 <nav></nav>
 <main><input id="q" type="search" placeholder="Rechercher un anime…" aria-label="Rechercher un anime">
@@ -1207,7 +1337,7 @@
     if (r.status === 429) throw new Error('Trop de requêtes, réessaie dans une minute.');
     const j = await r.json();
     if (j.errors) {
-      if (/token/i.test(j.errors[0].message)) {localStorage.removeItem('token'); token = null}
+      if (/token/i.test(j.errors[0].message)) {localStorage.removeItem('token'); token = me = null; list = []; throw new Error('Session expirée : reconnecte-toi dans Profil.')}
       throw new Error(j.errors[0].message);
     }
     return j.data;
@@ -1220,7 +1350,7 @@
   async function loadList() {
     if (!token) return;
     me = (await api('{Viewer{id name statistics{anime{count episodesWatched minutesWatched}}}}')).Viewer;
-    const d = await api(`query($u:Int){MediaListCollection(userId:$u,type:ANIME){lists{entries{id status progress updatedAt media{${F}}}}}}`, {u: me.id});
+    const d = await api(`query($u:Int){MediaListCollection(userId:$u,type:ANIME){lists{entries{id status progress score(format:POINT_10_DECIMAL) updatedAt media{${F}}}}}}`, {u: me.id});
     const all = new Map();
     d.MediaListCollection.lists.forEach(l => l.entries.forEach(e => {all.set(e.media.id, e); known.set(e.media.id, e.media)}));
     list = [...all.values()].sort((a, b) => b.updatedAt - a.updatedAt);
@@ -1258,7 +1388,7 @@
     const e = list.find(x => x.media.id === m.id), t = esc(name(m));
     const pct = e && m.episodes ? e.progress / m.episodes * 100 : 0;
     return `<div class="card ${wide ? 'wide' : ''}"><img loading="lazy" alt="" src="${esc(wide && m.bannerImage || m.coverImage.extraLarge)}"><button class="open" data-open="${m.id}" aria-label="${t}"></button>
-  <div class="cap"><b>${t}</b><small>${e ? 'Épisode ' + e.progress + ' / ' + (m.episodes || '?') : (m.episodes ? m.episodes + ' épisodes' : 'Nombre d’épisodes inconnu')}</small>${e ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}</div>
+  <div class="cap">${e ? `<span class="badge ${e.status}">${STATUTS[e.status]}</span>` : ''}<b>${t}</b><small class="more">${esc([m.seasonYear, m.averageScore && '★ ' + (m.averageScore / 10).toFixed(1), ...(m.genres || []).slice(0, 2).map(g => GENRES[g] || g)].filter(Boolean).join(' · '))}</small><small>${e ? 'Épisode ' + e.progress + ' / ' + (m.episodes || '?') : (m.episodes ? m.episodes + ' épisodes' : 'Nombre d’épisodes inconnu')}</small>${e ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}</div>
   ${flags ? flag(m) : ''}
   ${heart(m.id)}
   ${e && e.status === 'CURRENT' ? `<button class="plus" data-plus="${m.id}" aria-label="Ajouter un épisode vu">+1</button>` : ''}</div>`;
@@ -1294,9 +1424,11 @@
   const extra = {};
   async function loadExtra(id) {
     if (extra[id]) return extra[id];
-    const x = (await api('query($i:Int){Media(id:$i){status duration studios(isMain:true){nodes{name}} recommendations(sort:RATING_DESC,perPage:12){nodes{mediaRecommendation{id}}} nextAiringEpisode{episode airingAt} relations{edges{relationType node{id type}}}}}', {i: id})).Media;
+    const x = (await api('query($i:Int){Media(id:$i){title{romaji english native} format episodes season seasonYear averageScore popularity favourites isFavourite startDate{year month day} endDate{year month day} genres tags{name rank isMediaSpoiler} characters(sort:[ROLE,RELEVANCE],perPage:12){edges{role node{name{full} image{large}}}} status duration studios(isMain:true){nodes{name}} recommendations(sort:RATING_DESC,perPage:12){nodes{mediaRecommendation{id}}} nextAiringEpisode{episode airingAt} relations{edges{relationType node{id type}}}}}', {i: id})).Media;
     const ids = x.relations.edges.filter(e => e.relationType === 'SEQUEL' && e.node.type === 'ANIME').map(e => e.node.id);
     x.sequels = ids.length ? await media('id_in:$ids', {ids}, '($ids:[Int])') : [];
+    const before = x.relations.edges.filter(e => e.relationType === 'PREQUEL' && e.node.type === 'ANIME').map(e => e.node.id);
+    x.prequels = before.length ? await media('id_in:$ids', {ids: before}, '($ids:[Int])') : [];
     const rec = x.recommendations.nodes.map(n => n.mediaRecommendation?.id).filter(Boolean);
     x.similar = rec.length ? await media('id_in:$ids', {ids: rec}, '($ids:[Int])') : [];
     return extra[id] = x;
@@ -1351,6 +1483,20 @@
   }
 
   let epFor = 0, epPage = 0;
+  const STATUTS = {CURRENT: 'En cours', PLANNING: 'À voir', COMPLETED: 'Terminé', PAUSED: 'En pause', DROPPED: 'Abandonné', REPEATING: 'Je le revois'};
+  const FORMATS = {TV: 'Série TV', TV_SHORT: 'Série courte', MOVIE: 'Film', SPECIAL: 'Spécial', OVA: 'OVA', ONA: 'ONA', MUSIC: 'Clip'};
+  const SAISONS = {WINTER: 'Hiver', SPRING: 'Printemps', SUMMER: 'Été', FALL: 'Automne'};
+  document.addEventListener('change', async ev => {
+    const field = ev.target.dataset.field; if (!field) return;
+    if (!token) {go('Profil'); return toast('Connecte ton compte AniList d’abord.')}
+    const id = +location.hash.slice(7), vars = {m: id};
+    if (field === 'score') vars.r = Math.round(ev.target.value * 10);
+    else {vars.s = ev.target.value; if (vars.s === 'COMPLETED' && known.get(id).episodes) vars.p = known.get(id).episodes}
+    try {
+      await api('mutation($m:Int,$s:MediaListStatus,$p:Int,$r:Int){SaveMediaListEntry(mediaId:$m,status:$s,progress:$p,scoreRaw:$r){id}}', vars);
+      await loadList(); render(); toast('Enregistré sur AniList');
+    } catch (e) {toast(e.message)}
+  });
   function seriesHTML(m) {
     const e = list.find(x => x.media.id === m.id), n = e?.progress || 0, x = extra[m.id];
     if (epFor !== m.id) {epFor = m.id; epPage = Math.max(0, Math.floor((n - 1) / 100))}
@@ -1365,18 +1511,28 @@
       episodes = `<p class="meta">${n} / ${m.episodes || '?'} vus. Touche un numéro pour marquer tous les épisodes jusque-là ; retouche le dernier vu pour l’annuler.</p>${pages}<div class="eps">${eps || '<p class="meta">Aucun épisode diffusé pour le moment.</p>'}</div>
     <div class="btns">${m.episodes && aired >= m.episodes ? `<button class="btn" data-set="${m.episodes}">Tout vu</button>` : ''}${n ? '<button class="btn" data-set="0">Remettre à zéro</button>' : ''}</div>`;
     }
-    const infos = `<p class="text">${esc(about(m))}</p><p class="text"><b>Genres :</b> ${esc((m.genres || []).map(g => GENRES[g] || g).join(', '))}</p>
-    ${x?.studios.nodes.length ? `<p class="text"><b>Studio :</b> ${esc(x.studios.nodes.map(v => v.name).join(', '))}</p>` : ''}
-    <p class="text"><b>Diffusion :</b> ${x ? esc(airing(x)) : 'Information indisponible.'}</p>`;
+    const date = d => d?.year ? [d.day, d.month, d.year].filter(Boolean).join('/') : '';
+    const facts = [['Titre romaji', x?.title.romaji], ['Titre anglais', x?.title.english], ['Titre japonais', x?.title.native],
+    ['Note moyenne', x?.averageScore && x.averageScore + ' %'], ['Membres', x?.popularity?.toLocaleString('fr-FR')], ['Favoris', x?.favourites?.toLocaleString('fr-FR')],
+    ['Format', x && (FORMATS[x.format] || x.format)], ['Épisodes', x?.episodes], ['Durée', x?.duration && x.duration + ' min'],
+    ['Saison', [SAISONS[x?.season], x?.seasonYear].filter(Boolean).join(' ')], ['Début', date(x?.startDate)], ['Fin', date(x?.endDate)],
+    ['Studios', x?.studios.nodes.map(v => v.name).join(', ')], ['Genres', (m.genres || []).map(g => GENRES[g] || g).join(', ')],
+    ['Tags', x?.tags.filter(t => !t.isMediaSpoiler).slice(0, 10).map(t => t.name).join(', ')], ['Diffusion', x && airing(x)]].filter(f => f[1]);
+    const opt = (v, label, cur) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${label}</option>`;
+    const mine = `<div class="mine"><label>Statut <select data-field="status">${e ? '' : opt('', 'Pas dans ma liste', '')}${Object.entries(STATUTS).map(([k, v]) => opt(k, v, e?.status)).join('')}</select></label>
+    <label>Ma note <select data-field="score">${opt(0, 'Aucune', e?.score || 0)}${Array.from({length: 20}, (_, k) => (k + 1) / 2).map(v => opt(v, v + ' / 10', e?.score)).join('')}</select></label></div>
+    ${m.episodes ? `<div class="bar"><i style="width:${Math.min(100, n / m.episodes * 100)}%"></i></div>` : ''}`;
+    const chars = x?.characters.edges.length ? `<h2 class="part">Personnages</h2><div class="row">${x.characters.edges.map(c => `<figure class="who"><img loading="lazy" alt="" src="${esc(c.node.image.large)}"><figcaption>${esc(c.node.name.full)}<small>${c.role === 'MAIN' ? 'Principal' : 'Secondaire'}</small></figcaption></figure>`).join('')}</div>` : '';
     const block = (t, a) => a?.length ? `<h2 class="part">${t}</h2>${slider(a.map(v => card(v)).join(''))}` : '';
     return `<div class="page"><button class="btn back" data-back>← Retour</button>
   <div class="head"><div class="bg" style="background-image:url('${esc(m.bannerImage || m.coverImage.extraLarge)}')"></div>
   <img class="poster" alt="" src="${esc(m.coverImage.extraLarge)}"><div class="info"><h1>${esc(name(m))}</h1>
-  <div class="pills">${pills.map(p => `<span>${esc(p)}</span>`).join('')}</div><div class="btns">${heart(m.id)}</div>
+  <div class="pills">${pills.map(p => `<span>${esc(p)}</span>`).join('')}</div><div class="btns">${heart(m.id)}${x ? `<button class="btn" data-fav="${m.id}" aria-pressed="${x.isFavourite}">${x.isFavourite ? '★ Favori' : '☆ Favori'}</button>` : ''}</div>
   <div class="sites" data-sites="${m.id}">${sites(m)}</div></div></div>
-  <h2 class="part">Résumé</h2>${infos}
-  <h2 class="part">Épisodes</h2>${episodes}
-  ${block('Suites', x?.sequels)}${block('Dans le même genre', x?.similar)}</div>`;
+  <h2 class="part">Synopsis</h2><p class="text">${esc(about(m))}</p>
+  <h2 class="part">Informations</h2><dl class="about">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+  <h2 class="part">Ma progression</h2>${mine}${episodes}
+  ${block('Préquelle', x?.prequels)}${block('Suites', x?.sequels)}${block('Recommandations', x?.similar)}${chars}</div>`;
   }
   function calendarHTML() {
     const soon = list.filter(e => ['CURRENT', 'PLANNING', 'REPEATING'].includes(e.status) && e.media.nextAiringEpisode?.airingAt * 1000 > Date.now())
@@ -1407,7 +1563,7 @@
         html = calendarHTML();
       } else if (page === 'Ma liste') {
         const items = list.filter(e => !filter || e.status === filter).sort(bySeries).map(e => card(e.media, false, true));
-        html = `<div class="top"><h1>Ma liste</h1>${chips({CURRENT: 'En cours', PLANNING: 'À voir', COMPLETED: 'Terminés'}, filter, 'filter')}<div class="grid">${items.join('') || '<p class="meta">Rien ici pour le moment. Ajoute un anime depuis Explorer.</p>'}</div></div>`;
+        html = `<div class="top"><h1>Ma liste</h1>${chips({CURRENT: 'En cours', PLANNING: 'À voir', COMPLETED: 'Terminés', PAUSED: 'En pause', DROPPED: 'Abandonnés'}, filter, 'filter')}<div class="grid">${items.join('') || '<p class="meta">Rien ici pour le moment. Ajoute un anime depuis Explorer.</p>'}</div></div>`;
       } else if (page === 'Profil') {
         const s = me?.statistics.anime;
         html = `<div class="top">${me ? `<h1>${esc(me.name)}</h1><div class="stats"><div><b>${s.count}</b>animes dans ta liste</div><div><b>${s.episodesWatched}</b>épisodes vus</div><div><b>${Math.round(s.minutesWatched / 60)} h</b>de visionnage</div></div><div class="btns"><button class="btn" data-logout>Déconnexion</button></div>
@@ -1448,6 +1604,7 @@
     else if ('genre' in d) {genre = d.genre; render()}
     else if ('filter' in d) {filter = d.filter; render()}
     else if (d.slide) {slide = +d.slide; render()}
+    else if (d.open && location.hash) {location.hash = 'anime-' + d.open; scrollTo(0, 0)}
     else if (d.open) {
       const m = known.get(+d.open);
       dlg.innerHTML = `<button class="x" data-close aria-label="Fermer">✕</button>${heroHTML(m)}<p class="text" style="padding:4px 24px 20px;margin:0">${esc(about(m))}</p><div class="btns" style="padding:0 24px 24px;margin:0"><button class="btn main" data-series="${m.id}">Voir la série</button></div>`;
@@ -1458,6 +1615,14 @@
     else if ('back' in d) history.back();
     else if (d.like) like(+d.like, b);
     else if (d.eppage) {epPage = +d.eppage; render()}
+    else if (d.fav) {
+      if (!token) {go('Profil'); return toast('Connecte ton compte AniList d’abord.')}
+      b.disabled = true;
+      try {
+        await api('mutation($a:Int){ToggleFavourite(animeId:$a){anime{pageInfo{total}}}}', {a: +d.fav});
+        const x = extra[d.fav]; x.isFavourite = !x.isFavourite; x.favourites += x.isFavourite ? 1 : -1; render();
+      } catch (e) {toast(e.message); b.disabled = false}
+    }
     else if (d.ep || d.set) {
       const id = +location.hash.slice(7), cur = list.find(x => x.media.id === id)?.progress || 0;
       const n = d.set ? +d.set : (+d.ep === cur ? cur - 1 : +d.ep), max = known.get(id).episodes;
@@ -1505,6 +1670,10 @@
   addEventListener('pointercancel', release);
   document.addEventListener('click', e => {if (dragged) {dragged = false; e.preventDefault(); e.stopPropagation()} }, true);
   document.addEventListener('dragstart', e => e.target.closest?.('.row') && e.preventDefault());
+  document.addEventListener('error', ev => {
+    const i = ev.target; if (i.tagName !== 'IMG' || i.dataset.broken) return;
+    i.dataset.broken = 1; i.src = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3"><rect width="2" height="3" fill="%23222230"/></svg>';
+  }, true);
   addEventListener('hashchange', () => {dlg.close(); render()});
   setInterval(() => {
     const h = app.querySelector('.hero');
